@@ -648,6 +648,45 @@ if(USE_JS_CONTRIB)
   add_subdirectory(${CMAKE_SOURCE_DIR}/external_packages/js-contrib)
 endif(USE_JS_CONTRIB)
 
+# GLACIER: PyGlacier's bindings (pyjetscape_core) from the glacier repository's python/,
+# built in this tree as js-contrib's contribs/PyJetscape was, so they see X-SCAPE's
+# definitions and include directories. `tools/glacier build` sets PYGLACIER_SOURCE_DIR;
+# empty (the default): not built. Use it instead of USE_JS_PYJETSCAPE, not with it.
+set(PYGLACIER_SOURCE_DIR "" CACHE PATH
+    "GLACIER: the glacier repository's python/ folder (PyGlacier); empty: not built")
+if(PYGLACIER_SOURCE_DIR)
+  if(NOT EXISTS "${PYGLACIER_SOURCE_DIR}/CMakeLists.txt")
+    message(FATAL_ERROR "PYGLACIER_SOURCE_DIR=${PYGLACIER_SOURCE_DIR} has no CMakeLists.txt")
+  endif()
+  if(USE_JS_CONTRIB AND USE_JS_PYJETSCAPE)
+    message(FATAL_ERROR "PYGLACIER_SOURCE_DIR and USE_JS_PYJETSCAPE both build pyjetscape_core: "
+                        "set USE_JS_PYJETSCAPE=OFF")
+  endif()
+  # the include directories js-contrib's CMakeLists gives its contribs in this tree
+  if(NOT DEFINED JetScape_INCLUDE_DIRS)
+    get_target_property(_pyg_iface JetScape INTERFACE_INCLUDE_DIRECTORIES)
+    if(_pyg_iface)
+      set(JetScape_INCLUDE_DIRS ${_pyg_iface})
+    else()
+      set(JetScape_INCLUDE_DIRS
+        ${CMAKE_SOURCE_DIR}/src/framework
+        ${CMAKE_SOURCE_DIR}/src/initialstate
+        ${CMAKE_SOURCE_DIR}/src/preequilibrium
+        ${CMAKE_SOURCE_DIR}/src/hydro
+        ${CMAKE_SOURCE_DIR}/src/liquefier
+        ${CMAKE_SOURCE_DIR}/src/jet
+        ${CMAKE_SOURCE_DIR}/src/hadronization
+        ${CMAKE_SOURCE_DIR}/src/afterburner
+        ${CMAKE_SOURCE_DIR}/external_packages
+        ${CMAKE_SOURCE_DIR}/external_packages/gtl/include
+        ${CMAKE_SOURCE_DIR}/external_packages/trento/src
+      )
+    endif()
+  endif()
+  message(STATUS "GLACIER: PyGlacier bindings from ${PYGLACIER_SOURCE_DIR}")
+  add_subdirectory("${PYGLACIER_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/pyglacier")
+endif()
+
 if(OPENMP_FOUND)
   target_compile_definitions(JetScape PRIVATE USE_OPENMP)
 endif()
