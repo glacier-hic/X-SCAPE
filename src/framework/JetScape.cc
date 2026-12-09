@@ -20,6 +20,7 @@
 #include "JetEnergyLossManager.h"
 #include "FluidDynamics.h"
 #include "XscapeBanner.h"
+#include "GlacierBanner.h"
 #include "InitialState.h"
 #include "PreequilibriumDynamics.h"
 #include "JetEnergyLoss.h"
@@ -77,7 +78,7 @@ JetScape::~JetScape() {
   // not needed, use weak_ptr in JetScapeSignalManager class (=not owning)
 }
 
-void JetScape::Show() { ShowXscapeBannerModern(); }
+void JetScape::Show() { ShowGlacierBanner(); }  // GLACIER's banner (GlacierBanner.h)
 
 //________________________________________________________________
 void JetScape::Init() {
