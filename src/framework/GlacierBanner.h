@@ -17,8 +17,11 @@
 
 namespace Jetscape {
 
+/// GLACIER's release (glacier's tag vX.Y.Z): set by hand at each GLACIER release.
+const std::string GlacierVersion = "1.0.0";
+
 /**
- * @brief Displays the GLACIER banner: the logo, the X-SCAPE / JETSCAPE version
+ * @brief Displays the GLACIER banner: the logo, GLACIER's version, the X-SCAPE / JETSCAPE version
  * it is based on, the citation and the license.
  *
  * Like X-SCAPE's banner it is shown only when the logger's info messages are on.
@@ -29,6 +32,7 @@ inline void ShowGlacierBanner() {
   if (!JetScapeLogger::Instance()->GetInfo()) return;
   GLACIER_LOGO::display_logo();
   INFO_NICE;
+  INFO_NICE << " GLACIER version = " << GlacierVersion;
   // GLACIER follows X-SCAPE contrib, the release candidate of X-SCAPE 3.0: drop "RC"
   // when the glacier branch moves to the 3.0 release.
   INFO_NICE << " based on X-SCAPE " << XscapeVersion << " RC (includes JETSCAPE "
