@@ -18,7 +18,7 @@
 namespace Jetscape {
 
 /// GLACIER's release (glacier's tag vX.Y.Z): set by hand at each GLACIER release.
-const std::string GlacierVersion = "1.0.0";
+const std::string GlacierVersion = "1.1.0";
 
 /**
  * @brief Displays the GLACIER banner: the logo, GLACIER's version, the X-SCAPE / JETSCAPE version
