@@ -292,6 +292,12 @@
            pT is equal there). -->
       <partonYMax></partonYMax>
       <partonYMode>leading</partonYMode>
+      <!-- Optional: a pT cut on the hardest parton PythiaGun hands to the framework
+           (after ISR/MPI, as partonYMax; leptons do not count): pT > partonPtMin
+           [GeV]. Low pTHat windows keep the events an ISR kick pushed above it.
+           Rejected events are regenerated and counted with partonYMax and the
+           trigger (sigmaGen x kept/tried of all). Empty: no cut. -->
+      <partonPtMin></partonPtMin>
       <!-- PythiaGun also hands over the final-state electrons and muons (a Z's decay
            products, status 23), which the energy loss and the liquefier pass through
            like photons. minPartons: the quarks, gluons and photons an event needs

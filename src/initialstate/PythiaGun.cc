@@ -55,6 +55,7 @@ void PythiaGun::InitTask() {
 
   ReadPtHatBins();
   ReadPartonYCut();
+  ReadPartonPtCut();
   ReadTrigger();
   ReadExtraHard(seed);
   const int nBins = GetNPtHatBins();
@@ -240,6 +241,16 @@ double ReadOptionalCut(const std::string &text, const std::string &tag) {
 
 }  // namespace
 
+//! <partonPtMin> [GeV] (empty: no cut).
+void PythiaGun::ReadPartonPtCut() {
+  partonPtMin_ = ReadOptionalCut(
+      GetXMLElementText({"Hard", "PythiaGun", "partonPtMin"}, false),
+      "partonPtMin");
+  if (partonPtMin_ > 0)
+    JSINFO << MAGENTA << "Pythia Gun: hardest handed-over parton, pT > "
+           << partonPtMin_ << " GeV; sigma = sigmaGen x kept/tried";
+}
+
 //! <minPartons> (default 2), <trigger> (none | Z) and the Z acceptance
 //! <triggerYMax>, <leptonPtMin>, <leptonEtaMax> (empty: no cut).
 void PythiaGun::ReadTrigger() {
@@ -365,10 +376,11 @@ void PythiaGun::ReadExtraHard(unsigned int seed) {
         "PythiaGun: <extraHard> needs <pTHatMin> > 0 and "
         "<warmup> >= 1");
   if (extraNoTrigger_ &&
-      (GetNPtHatBins() > 1 || partonYMax_ > 0 || trigger_ != "none"))
+      (GetNPtHatBins() > 1 || partonYMax_ > 0 || partonPtMin_ > 0 ||
+       trigger_ != "none"))
     throw std::runtime_error(
         "PythiaGun: <extraHard><noTrigger> makes no triggering scattering, so "
-        "<pTHatBins>, <partonYMax> and <trigger> do not apply");
+        "<pTHatBins>, <partonYMax>, <partonPtMin> and <trigger> do not apply");
   // their own streams: the trigger's Pythia and the framework's engines are
   // untouched
   if (seed == 0) {
@@ -455,6 +467,16 @@ bool PythiaGun::PassesPartonYCut(
   if (partonYMode_ == "both")
     return in0 && in1;
   return in0 || in1;
+}
+
+//! The hardest particle to hand over that is not a lepton (``sorted`` by pT)
+//! against pT > partonPtMin_.
+bool PythiaGun::PassesPartonPtCut(
+    const std::vector<Pythia8::Particle> &sorted) const {
+  for (const auto &p : sorted)
+    if (!Parton::isLepton(p.id()))
+      return p.pT() > partonPtMin_;
+  return false;
 }
 
 //! The Z: the opposite-charge, same-flavour lepton pair with the largest
@@ -714,18 +736,22 @@ void PythiaGun::ExecuteTask() {
       continue;
     }
 
-    // the cuts on what is handed over: rapidity (<partonYMax>), trigger
+    // the cuts on what is handed over: rapidity (<partonYMax>), pT
+    // (<partonPtMin>), trigger
     if (CutsOn()) {
       ++yTried_[activeBin_];
       // a process that never passes (e.g. <trigger>Z without a Z in
       // <LinesToRead>) would regenerate forever
       if (++nRejected > kMaxRejected)
         throw std::runtime_error(
-            "PythiaGun: no event passed <partonYMax> / <trigger> in " +
+            "PythiaGun: no event passed <partonYMax> / <partonPtMin> / "
+            "<trigger> in " +
             std::to_string(kMaxRejected) +
             " tries; with <trigger>Z, does <LinesToRead> make Z -> e+e- or "
             "mu+mu-?");
       if (partonYMax_ > 0 && !PassesPartonYCut(p62))
+        continue;
+      if (partonPtMin_ > 0 && !PassesPartonPtCut(p62))
         continue;
       if (trigger_ == "Z" && !(FindTriggerPair(p62) && PassesTriggerCut()))
         continue;

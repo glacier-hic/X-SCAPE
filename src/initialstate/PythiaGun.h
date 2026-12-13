@@ -36,6 +36,9 @@
 //! Set when PythiaGun understands <partonYMax> / <partonYMode> (a rapidity cut
 //! on the partons it hands to the framework).
 #define PYTHIAGUN_HAS_PARTON_Y_CUT 1
+//! Set when PythiaGun understands <partonPtMin> (a pT cut on the hardest parton
+//! it hands to the framework).
+#define PYTHIAGUN_HAS_PARTON_PT_CUT 1
 //! Set when PythiaGun hands over final-state leptons next to the partons and
 //! understands <minPartons> and <trigger>Z (with <triggerYMax>, <leptonPtMin>,
 //! <leptonEtaMax>: the Z acceptance on its decay leptons).
@@ -73,6 +76,15 @@ using namespace Jetscape;
     Pythia's own).  An accepted event keeps all its partons.  Without
     <partonYMax> nothing is cut and everything is as before.
 
+    Optional: <partonPtMin> (GeV, e.g. 115) keeps only events whose hardest
+    handed-over parton (by pT; leptons skipped, photons count as for
+    <partonYMax>) has pT > partonPtMin.  It cuts after ISR/MPI, where the
+    hardest parton's pT differs from pTHat, so low pTHat windows keep the
+    events an ISR kick pushed above the cut.  Rejected events are regenerated
+    and counted with <partonYMax> and the trigger: an event is kept if it
+    passes all of them, and kept/tried is the acceptance of all.  Empty: no
+    cut.
+
     Leptons: final-state electrons and muons (a Z's decay products, status 23
     after the resonance decay, not 62) are handed over next to the partons, and
     the energy loss and the liquefier pass them through like photons
@@ -107,7 +119,8 @@ using namespace Jetscape;
     showers their partons with engines of their own (GetHardPartonScatter), so
     the trigger's partons and showers are the same with and without them.
     <noTrigger>1: no triggering scattering at all, only the extras (N may be
-    0); the windows, <partonYMax> and <trigger> are then refused.
+    0); the windows, <partonYMax>, <partonPtMin> and <trigger> are then
+    refused.
 */
 class PythiaGun : public HardProcess, public Pythia8::Pythia {
  private:
@@ -130,7 +143,9 @@ class PythiaGun : public HardProcess, public Pythia8::Pythia {
 
   double partonYMax_ = 0.;  //!< 0: no cut
   std::string partonYMode_ = "leading";
-  //! per window: events tested / passing <partonYMax> and the trigger
+  double partonPtMin_ = 0.;  //!< [GeV]; 0: no cut
+  //! per window: events tested / passing <partonYMax>, <partonPtMin> and the
+  //! trigger
   std::vector<long> yTried_, yKept_;
 
   int minPartons_ = 2;            //!< quarks, gluons, photons an event needs
@@ -181,12 +196,19 @@ class PythiaGun : public HardProcess, public Pythia8::Pythia {
 
   void ReadPtHatBins();
   void ReadPartonYCut();
+  void ReadPartonPtCut();
   void ReadTrigger();
-  //! whether events are counted and cut (<partonYMax> or a trigger)
-  bool CutsOn() const { return partonYMax_ > 0 || trigger_ == "Z"; }
+  //! whether events are counted and cut (<partonYMax>, <partonPtMin> or a
+  //! trigger)
+  bool CutsOn() const {
+    return partonYMax_ > 0 || partonPtMin_ > 0 || trigger_ == "Z";
+  }
   //! the rapidity cut on the pT-sorted particles to hand over (at least one
   //! parton; leptons are skipped)
   bool PassesPartonYCut(const std::vector<Pythia8::Particle> &sorted) const;
+  //! the pT cut on the hardest of the pT-sorted particles to hand over
+  //! (leptons are skipped)
+  bool PassesPartonPtCut(const std::vector<Pythia8::Particle> &sorted) const;
   //! the trigger's lepton pair among the particles to hand over ->
   //! triggerLeptons_; false if there is none
   bool FindTriggerPair(const std::vector<Pythia8::Particle> &sorted);
@@ -222,7 +244,8 @@ class PythiaGun : public HardProcess, public Pythia8::Pythia {
   double GetpTHatMax() const { return pTHatMax; }
 
   // Cross-section information in mb and event weight, of the current event's
-  // window (with <partonYMax> or a trigger: of the events passing the cuts).
+  // window (with <partonYMax>, <partonPtMin> or a trigger: of the events
+  // passing the cuts).
   double GetSigmaGen() { return GetSigmaGen(activeBin_); };
   double GetSigmaErr() { return GetSigmaErr(activeBin_); };
   double GetPtHat() { return InfoOf(activeBin_).pTHat(); };
@@ -235,8 +258,8 @@ class PythiaGun : public HardProcess, public Pythia8::Pythia {
   double GetPtHatBinMax(int bin) const { return pTHatBins_.at(bin).second; }
   unsigned int GetPythiaSeed(int bin) const { return seedBin_.at(bin); }
   //! one window's cross section so far [mb]: Pythia's estimate, times the
-  //! acceptance of <partonYMax> and the trigger if set (then the error
-  //! includes the acceptance's binomial error)
+  //! acceptance of <partonYMax>, <partonPtMin> and the trigger if set (then
+  //! the error includes the acceptance's binomial error)
   double GetSigmaGen(int bin) {
     const double s = InfoOf(bin).sigmaGen();
     return CutsOn() ? s * GetYAcceptance(bin) : s;
@@ -252,7 +275,10 @@ class PythiaGun : public HardProcess, public Pythia8::Pythia {
   // Rapidity cut on the handed-over partons (<partonYMax>; 0 = none).
   double GetPartonYMax() const { return partonYMax_; }
   std::string GetPartonYMode() const { return partonYMode_; }
-  //! events that reached / passed the cuts (<partonYMax> and the trigger) in
+  //! pT cut on the hardest handed-over parton (<partonPtMin>; 0 = none) [GeV]
+  double GetPartonPtMin() const { return partonPtMin_; }
+  //! events that reached / passed the cuts (<partonYMax>, <partonPtMin> and
+  //! the trigger) in
   //! one window (0 without any)
   long GetNYTried(int bin) const {
     return yTried_.empty() ? 0 : yTried_.at(bin);
