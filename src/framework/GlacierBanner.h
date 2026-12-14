@@ -37,7 +37,7 @@ inline void ShowGlacierBanner() {
   INFO_NICE << " GLACIER version = " << GlacierVersion;
   // The glacier branch is X-SCAPE 2.1.1 with the bug fixes and features of the X-SCAPE
   // 3.0 release candidate (contrib) back-ported, as the README says.
-  INFO_NICE << " based on X-SCAPE 2.1.1 with the fixes and features of the X-SCAPE "
+  INFO_NICE << " based on X-SCAPE 2.1.1 with the back-ported fixes and features of the X-SCAPE "
             << XscapeVersion << " release candidate (includes JETSCAPE " << JetScapeVersion
             << ") by the JETSCAPE Collaboration, http://jetscape.org";
   INFO_NICE << " GLACIER: https://glacier-hic.github.io/glacier";
