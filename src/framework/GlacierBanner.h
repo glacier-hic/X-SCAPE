@@ -18,7 +18,7 @@
 namespace Jetscape {
 
 /// GLACIER's release (glacier's tag vX.Y.Z): set by hand at each GLACIER release.
-const std::string GlacierVersion = "1.1.0";
+const std::string GlacierVersion = "1.2.0";
 
 /**
  * @brief Displays the GLACIER banner: the logo, GLACIER's version, the X-SCAPE / JETSCAPE version
@@ -35,10 +35,11 @@ inline void ShowGlacierBanner() {
   GLACIER_LOGO::display_logo();
   INFO_NICE;
   INFO_NICE << " GLACIER version = " << GlacierVersion;
-  // GLACIER follows X-SCAPE contrib, the release candidate of X-SCAPE 3.0: drop "RC"
-  // when the glacier branch moves to the 3.0 release.
-  INFO_NICE << " based on X-SCAPE " << XscapeVersion << " RC (includes JETSCAPE "
-            << JetScapeVersion << ") by the JETSCAPE Collaboration, http://jetscape.org";
+  // The glacier branch is X-SCAPE 2.1.1 with the bug fixes and features of the X-SCAPE
+  // 3.0 release candidate (contrib) back-ported, as the README says.
+  INFO_NICE << " based on X-SCAPE 2.1.1 with the back-ported fixes and features of the X-SCAPE "
+            << XscapeVersion << " release candidate (includes JETSCAPE " << JetScapeVersion
+            << ") by the JETSCAPE Collaboration, http://jetscape.org";
   INFO_NICE << " GLACIER: https://glacier-hic.github.io/glacier";
   INFO_NICE << " Please cite arXiv:1903.07706 (JETSCAPE) if you use this package for"
                " scientific work.";
