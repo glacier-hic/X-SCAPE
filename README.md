@@ -33,9 +33,11 @@ Do not combine files made before and after them.
 
 **Features of the X-SCAPE 3.0 release candidate:**
 
-- **GPU hydro with MUSIC4GPU** (CUDA on NVIDIA, Metal on Apple Silicon), a drop-in replacement
-  for CPU MUSIC, with its conservation fixes on by default and an opt-in active region:
-  [docs/README_MUSIC4GPU.md](docs/README_MUSIC4GPU.md).
+- **GPU hydro with [MUSIC4GPU](https://github.com/glacier-hic/MUSIC4GPU)** (CUDA on NVIDIA,
+  Metal on Apple Silicon), a drop-in replacement for CPU MUSIC, with its conservation fixes on
+  by default and an opt-in active region: [docs/README_MUSIC4GPU.md](docs/README_MUSIC4GPU.md).
+  Cite it with its DOI, [10.5281/zenodo.25202789](https://doi.org/10.5281/zenodo.25202789)
+  (all versions), together with the MUSIC papers its README lists.
 - **Two-stage hydro with restart**: the background runs once, and each jet leg (with the
   liquefier's droplets) restarts from the background's checkpoint:
   [docs/README_MUSIC4GPU.md](docs/README_MUSIC4GPU.md#two-stage-hydro-with-runjetscape), and the
@@ -311,7 +313,9 @@ when generating the cmake configuration file,
     make
 ```
 
-The GPU port MUSIC4GPU replaces CPU MUSIC (one or the other, never both): fetch it with
+The GPU port [MUSIC4GPU](https://github.com/glacier-hic/MUSIC4GPU)
+([DOI 10.5281/zenodo.25202789](https://doi.org/10.5281/zenodo.25202789)) replaces CPU MUSIC
+(one or the other, never both): fetch it with
 `./get_music4gpu.sh` and add `-DUSE_CUDA=ON` (NVIDIA) or `-DUSE_METAL=ON` (Apple Silicon).
 Its settings, the OpenMP defaults of GPU builds and the two-stage hydro with `runJetscape` are
 in [docs/README_MUSIC4GPU.md](docs/README_MUSIC4GPU.md).
