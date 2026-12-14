@@ -25,8 +25,10 @@ const std::string GlacierVersion = "1.1.0";
  * it is based on, the citation and the license.
  *
  * Like X-SCAPE's banner it is shown only when the logger's info messages are on.
- * The logo is printed directly (colored on a terminal, plain in a log file or with
- * NO_COLOR); the lines below it go through INFO_NICE.
+ * The logo is printed directly: coloured on a UTF-8 terminal, plain Unicode in a log
+ * file, a pipe or with NO_COLOR, ASCII only when the locale is not UTF-8.
+ * GLACIER_BANNER=color|plain|ascii|off chooses it (off: no logo). The lines below it,
+ * the version and the citation, go through INFO_NICE and always show.
  */
 inline void ShowGlacierBanner() {
   if (!JetScapeLogger::Instance()->GetInfo()) return;
