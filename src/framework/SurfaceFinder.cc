@@ -410,6 +410,26 @@ void SurfaceFinder::Find_full_hypersurface_4D() {
     return k < n ? (x0 + (k + 0.5) * d) - d / 2. : (x0 + (n - 0.5) * d) + d / 2.;
   };
   std::vector<double> T_node(nt1 * nx1 * ny1 * ne1);
+  // When the lattice is the stored grid itself (same steps, the same number of
+  // nodes as stored cells: the lattice runs from the first stored cell to the
+  // last), every node is a stored cell: read its temperature directly instead of
+  // interpolating at it. Interpolating there returns the same value up to float
+  // rounding of the coordinates, at ~16 cell reads per node: on a 64x64x32x112
+  // grid this table was 83 % of the search (1.85 s of 2.2 s on 20 threads).
+  auto same = [](double a, double b) {
+    return std::abs(a - b) <= 1e-4 * std::abs(b);
+  };
+  const bool nodes_are_cells =
+      bulk_info.neta > 1 && same(grid_dt, bulk_info.dtau) &&
+      same(grid_dx, bulk_info.dx) && same(grid_dy, bulk_info.dy) &&
+      same(grid_deta, bulk_info.deta) && same(grid_tau0, bulk_info.tau_min) &&
+      same(grid_x0, bulk_info.x_min) && same(grid_y0, bulk_info.y_min) &&
+      same(grid_eta0, bulk_info.eta_min) && nt1 == bulk_info.ntau &&
+      nx1 == bulk_info.nx && ny1 == bulk_info.ny && ne1 == bulk_info.neta;
+  if (nodes_are_cells) {
+    JSINFO << "SurfaceFinder: the lattice is the stored grid; node "
+              "temperatures read from the stored cells";
+  }
 #pragma omp parallel for collapse(2) schedule(static)
   for (long it = 0; it < nt1; it++) {
     for (long l = 0; l < ne1; l++) {
@@ -420,7 +440,9 @@ void SurfaceFinder::Find_full_hypersurface_4D() {
         for (long j = 0; j < ny1; j++) {
           const auto y_n = node(grid_y0, grid_dy, j, ny);
           T_node[((it * ne1 + l) * nx1 + i) * ny1 + j] =
-              bulk_info.get(tau_n, x_n, y_n, eta_n).temperature;
+              nodes_are_cells
+                  ? bulk_info.GetFluidCell(it, i, j, l).temperature
+                  : bulk_info.get(tau_n, x_n, y_n, eta_n).temperature;
         }
       }
     }
