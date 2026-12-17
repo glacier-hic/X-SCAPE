@@ -326,6 +326,15 @@ bool SurfaceFinder::check_intersect_4D(
   fluid_cell = bulk_info.get(tau_high, x_right, y_right, eta_right);
   cube[1][1][1][1] = fluid_cell.temperature;
 
+  intersect = cube_intersects_4D(cube);
+  return (intersect);
+}
+
+bool SurfaceFinder::cube_intersects_4D(
+    const std::array<std::array<std::array<std::array<double, 2>, 2>, 2>, 2>
+        &cube) const {
+  // MUSIC's test, unchanged: no surface if each of the 8 diagonals has both
+  // ends on the same side of T_cut
   if ((T_cut - cube[0][0][0][0]) * (cube[1][1][1][1] - T_cut) < 0.0)
     if ((T_cut - cube[0][0][1][1]) * (cube[1][1][0][0] - T_cut) < 0.0)
       if ((T_cut - cube[0][1][0][1]) * (cube[1][0][1][0] - T_cut) < 0.0)
@@ -335,9 +344,8 @@ bool SurfaceFinder::check_intersect_4D(
               if ((T_cut - cube[0][1][0][0]) * (cube[1][0][1][1] - T_cut) < 0.0)
                 if ((T_cut - cube[0][1][1][1]) * (cube[1][0][0][0] - T_cut) <
                     0.0)
-                  intersect = false;
-
-  return (intersect);
+                  return false;
+  return true;
 }
 
 /**
@@ -389,6 +397,38 @@ void SurfaceFinder::Find_full_hypersurface_4D() {
   const int ny = n_lattice_cells(std::abs(2. * grid_y0), grid_dy);
   const int neta = n_lattice_cells(std::abs(2. * grid_eta0), grid_deta);
 
+  // The temperature at every node of the Cornelius lattice, once.  A cube's 16
+  // corners are lattice nodes shared with its neighbours (up to 16 cubes per
+  // node), and almost all cubes lie wholly inside or outside the surface, so
+  // reading the corners from this cache instead of interpolating the evolution
+  // 16 times per cube (220 M EvolutionHistory::get calls on a 64x64x32x112 grid)
+  // makes the scan about an order of magnitude cheaper.  A node's coordinate is
+  // the one the corner loop used before (cube centre -/+ half a step), so the
+  // surface is the same up to float rounding of the interpolation.
+  const long nt1 = ntime + 1, nx1 = nx + 1, ny1 = ny + 1, ne1 = neta + 1;
+  auto node = [](Jetscape::real x0, Jetscape::real d, int k, int n) {
+    return k < n ? (x0 + (k + 0.5) * d) - d / 2. : (x0 + (n - 0.5) * d) + d / 2.;
+  };
+  std::vector<double> T_node(nt1 * nx1 * ny1 * ne1);
+#pragma omp parallel for collapse(2) schedule(static)
+  for (long it = 0; it < nt1; it++) {
+    for (long l = 0; l < ne1; l++) {
+      const auto tau_n = node(grid_tau0, grid_dt, it, ntime);
+      const auto eta_n = node(grid_eta0, grid_deta, l, neta);
+      for (long i = 0; i < nx1; i++) {
+        const auto x_n = node(grid_x0, grid_dx, i, nx);
+        for (long j = 0; j < ny1; j++) {
+          const auto y_n = node(grid_y0, grid_dy, j, ny);
+          T_node[((it * ne1 + l) * nx1 + i) * ny1 + j] =
+              bulk_info.get(tau_n, x_n, y_n, eta_n).temperature;
+        }
+      }
+    }
+  }
+  auto T_at = [&](long it, long l, long i, long j) {
+    return T_node[((it * ne1 + l) * nx1 + i) * ny1 + j];
+  };
+
   int surface_cell_list_sz = ntime * nx * ny * neta;
   std::vector<std::vector<SurfaceCellInfo>> surface_cell_list_local;
   surface_cell_list_local.resize(surface_cell_list_sz);
@@ -407,48 +447,49 @@ void SurfaceFinder::Find_full_hypersurface_4D() {
       for (int l = 0; l < neta; l++) {
         for (int i = 0; i < nx; i++) {
           for (int j = 0; j < ny; j++) {
-            // loop over time evolution
+            // cube[tau][x][y][eta], as check_intersect_4D fills it
+            for (int a = 0; a < 2; a++)
+              for (int b = 0; b < 2; b++)
+                for (int c = 0; c < 2; c++)
+                  for (int d = 0; d < 2; d++)
+                    cube[a][b][c][d] = T_at(itime + a, l + d, i + b, j + c);
+            if (!cube_intersects_4D(cube))
+              continue;
+
             auto tau_local = grid_tau0 + (itime + 0.5) * grid_dt;
 
             auto eta_local = grid_eta0 + (l + 0.5) * grid_deta;
-            // loops over the transverse plane
 
-            // loops over the transverse plane
             auto x_local = grid_x0 + (i + 0.5) * grid_dx;
 
             auto y_local = grid_y0 + (j + 0.5) * grid_dy;
-            bool intersect =
-                check_intersect_4D(tau_local, x_local, y_local, eta_local,
-                                   grid_dt, grid_dx, grid_dy, grid_deta, cube);
-            if (intersect) {
-              cornelius_ptr->find_surface_4d(cube);
-              for (int isurf = 0; isurf < cornelius_ptr->get_number_elements();
-                   isurf++) {
-                auto tau_center =
-                    (cornelius_ptr->get_centroid_element(isurf, 0) + tau_local -
-                     grid_dt / 2.);
-                auto x_center = (cornelius_ptr->get_centroid_element(isurf, 1) +
-                                 x_local - grid_dx / 2.);
-                auto y_center = (cornelius_ptr->get_centroid_element(isurf, 2) +
-                                 y_local - grid_dy / 2.);
-                auto eta_center =
-                    (cornelius_ptr->get_centroid_element(isurf, 3) + eta_local -
-                     grid_deta / 2.);
+            cornelius_ptr->find_surface_4d(cube);
+            for (int isurf = 0; isurf < cornelius_ptr->get_number_elements();
+                 isurf++) {
+              auto tau_center =
+                  (cornelius_ptr->get_centroid_element(isurf, 0) + tau_local -
+                   grid_dt / 2.);
+              auto x_center = (cornelius_ptr->get_centroid_element(isurf, 1) +
+                               x_local - grid_dx / 2.);
+              auto y_center = (cornelius_ptr->get_centroid_element(isurf, 2) +
+                               y_local - grid_dy / 2.);
+              auto eta_center =
+                  (cornelius_ptr->get_centroid_element(isurf, 3) + eta_local -
+                   grid_deta / 2.);
 
-                auto da_tau = (cornelius_ptr->get_normal_element(isurf, 0));
-                auto da_x = (cornelius_ptr->get_normal_element(isurf, 1));
-                auto da_y = (cornelius_ptr->get_normal_element(isurf, 2));
-                auto da_eta = (cornelius_ptr->get_normal_element(isurf, 3));
+              auto da_tau = (cornelius_ptr->get_normal_element(isurf, 0));
+              auto da_x = (cornelius_ptr->get_normal_element(isurf, 1));
+              auto da_y = (cornelius_ptr->get_normal_element(isurf, 2));
+              auto da_eta = (cornelius_ptr->get_normal_element(isurf, 3));
 
-                auto fluid_cell =
-                    bulk_info.get(tau_center, x_center, y_center, eta_center);
-                auto surface_cell = PrepareASurfaceCell(
-                    tau_center, x_center, y_center, eta_center, da_tau, da_x,
-                    da_y, da_eta, fluid_cell);
-                surface_cell_list_local[itime * nx * ny * neta + l * nx * ny +
-                                        i * ny + j]
-                    .push_back(surface_cell);
-              }
+              auto fluid_cell =
+                  bulk_info.get(tau_center, x_center, y_center, eta_center);
+              auto surface_cell = PrepareASurfaceCell(
+                  tau_center, x_center, y_center, eta_center, da_tau, da_x,
+                  da_y, da_eta, fluid_cell);
+              surface_cell_list_local[itime * nx * ny * neta + l * nx * ny +
+                                      i * ny + j]
+                  .push_back(surface_cell);
             }
           }
         }
@@ -456,7 +497,6 @@ void SurfaceFinder::Find_full_hypersurface_4D() {
     }  // end of omp for loop
   }    // end of omp parallel region
 
-  // reduction of local 2D vector to 1D class member vector
   for (int i = 0; i < surface_cell_list_sz; i++) {
     for (int j = 0; j < surface_cell_list_local[i].size(); j++) {
       surface_cell_list.push_back(surface_cell_list_local[i][j]);
@@ -510,6 +550,11 @@ SurfaceCellInfo SurfaceFinder::PrepareASurfaceCell(
   temp_cell.temperature = fluid_cell.temperature;
   temp_cell.pressure = fluid_cell.pressure;
   temp_cell.qgp_fraction = fluid_cell.qgp_fraction;
+  // FluidCellInfo carries no net charge densities: set them, or the cell would hand
+  // uninitialised memory to iSS (which reads the baryon density in its delta f)
+  temp_cell.baryon_density = 0.;
+  temp_cell.electric_charge_density = 0.;
+  temp_cell.strangeness_density = 0.;
   temp_cell.mu_B = fluid_cell.mu_B;
   temp_cell.mu_Q = fluid_cell.mu_C;
   temp_cell.mu_S = fluid_cell.mu_S;

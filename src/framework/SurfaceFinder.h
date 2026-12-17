@@ -266,6 +266,14 @@ class SurfaceFinder {
   void Find_full_hypersurface_4D();
 
   /**
+   * @brief Whether the T_cut surface crosses a 4D cube, from its 16 corner
+   * temperatures (cube[tau][x][y][eta]); the test check_intersect_4D applies.
+   */
+  bool cube_intersects_4D(
+      const std::array<std::array<std::array<std::array<double, 2>, 2>, 2>, 2>
+          &cube) const;
+
+  /**
    * @brief Prepares a SurfaceCellInfo object containing surface and fluid
    * properties.
    *
