@@ -307,6 +307,23 @@ void MpiMusic::InitializeHydro(Parameter parameter_list) {
               "(<string_source_gpu> 1)";
   }
 
+  // The freeze-out surface found on the GPU (music4gpu FreezeoutGPU, Metal
+  // and CUDA; Cornelius in float, the same cubes as the CPU): <freeze_out_
+  // surface_gpu> 1, the default (also when absent), where the run allows it
+  // (one e_fo, no charges, no vorticity output, surface in memory, 3+1D;
+  // otherwise MUSIC says why and uses the CPU).  0: the CPU search, as before.
+  int freeze_out_surface_gpu = 1;
+  if (auto *el = JetScapeXML::Instance()->GetElement(
+          {"Hydro", "MUSIC", "freeze_out_surface_gpu"}, false)) {
+    el->QueryIntText(&freeze_out_surface_gpu);
+  }
+  music_hydro_ptr->set_parameter("freeze_out_surface_gpu",
+                                 freeze_out_surface_gpu);
+  if (freeze_out_surface_gpu == 0) {
+    JSINFO << "MUSIC: the freeze-out surface is found on the CPU "
+              "(<freeze_out_surface_gpu> 0)";
+  }
+
   double tau_hydro =
       (GetXMLElementDouble({"Hydro", "MUSIC", "Initial_time_tau_0"}));
   music_hydro_ptr->set_parameter("Initial_time_tau_0", tau_hydro);
