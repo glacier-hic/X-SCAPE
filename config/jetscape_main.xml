@@ -793,6 +793,14 @@
            (stringPreEqFlowFactor 0); otherwise MUSIC keeps the CPU fill and
            says why.  0: the CPU fill. -->
       <string_source_gpu>0</string_source_gpu>
+      <!-- the freeze-out surface found on the GPU (music4gpu FreezeoutGPU,
+           Metal and CUDA): 1 (default) runs FindFreezeOutSurface_Cornelius'
+           search on the GPU where the run allows it (one e_fo, no charges, no
+           vorticity output, surface_in_memory 1, 3+1D; otherwise MUSIC says
+           why and uses the CPU).  The same cubes as the CPU, Cornelius and the
+           interpolation in float (agreement at the 1e-6 level, not bit for
+           bit).  0: the CPU search, bit for bit as before. -->
+      <freeze_out_surface_gpu>1</freeze_out_surface_gpu>
       <!--When there is a pre-equilibrium stage, and it is kept in memory, this has to be 1-->
       <output_evolution_every_N_timesteps>1</output_evolution_every_N_timesteps>
       <surface_in_memory>1</surface_in_memory>
