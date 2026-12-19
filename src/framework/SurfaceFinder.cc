@@ -441,8 +441,9 @@ void SurfaceFinder::Find_full_hypersurface_4D() {
           const auto y_n = node(grid_y0, grid_dy, j, ny);
           T_node[((it * ne1 + l) * nx1 + i) * ny1 + j] =
               nodes_are_cells
-                  ? bulk_info.GetFluidCell(it, i, j, l).temperature
-                  : bulk_info.get(tau_n, x_n, y_n, eta_n).temperature;
+                  ? bulk_info.GetCellTemperature(it, i, j, l)
+                  : bulk_info.GetInterpolated(tau_n, x_n, y_n, eta_n)
+                        .temperature;
         }
       }
     }
@@ -504,8 +505,8 @@ void SurfaceFinder::Find_full_hypersurface_4D() {
               auto da_y = (cornelius_ptr->get_normal_element(isurf, 2));
               auto da_eta = (cornelius_ptr->get_normal_element(isurf, 3));
 
-              auto fluid_cell =
-                  bulk_info.get(tau_center, x_center, y_center, eta_center);
+              auto fluid_cell = bulk_info.GetInterpolated(
+                  tau_center, x_center, y_center, eta_center);
               auto surface_cell = PrepareASurfaceCell(
                   tau_center, x_center, y_center, eta_center, da_tau, da_x,
                   da_y, da_eta, fluid_cell);

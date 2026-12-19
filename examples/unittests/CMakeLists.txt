@@ -30,6 +30,7 @@ endmacro()
 
 add_unittest(linear_interpolation)
 add_unittest(fluid_dynamics)
+add_unittest(evolution_fast_reads)
 add_unittest(causal_liquifier)
 add_unittest(LiquifierBase)
 add_unittest(ThermPtnSampler)
