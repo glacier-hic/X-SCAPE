@@ -72,7 +72,9 @@ folderName="music4gpu"
 # within ~2e-7), the default where the run allows it; <freeze_out_surface_gpu>
 # 0 keeps the CPU search, bit for bit; and the CPU search's interpolation field
 # by field (bit-identical)
-commitHash="042e312519ee257fbe645c0cca335e60a492c4d7"
+# (MUSIC4GPU #30) the GPU freeze-out surface opt-in: freeze_out_surface_gpu
+# defaults to 0 (the CPU search), like string_source_gpu
+commitHash="69615b60246ca41dbe520ea3555f662468eabeee"
 
 # (MUSIC4GPU moved from jhputschke to glacier-hic in 2026-12; same branches and commits)
 git clone https://github.com/glacier-hic/MUSIC4GPU.git -b XSCAPE $folderName
