@@ -66,13 +66,13 @@ folderName="music4gpu"
 # the GPU (2+1D), for <Preequilibrium><FreestreamMilne><gpu>1; StringSourceGPU: the
 # 3dMCGlauber strings' source filled on the GPU, for <Hydro><MUSIC><string_source_gpu>1
 # (both opt-in, Metal and CUDA); the Metal buffers of both released (no ARC);
-# (MUSIC4GPU PR, freezeout-surface-gpu) FreezeoutGPU: the freeze-out surface
+# (MUSIC4GPU #29) FreezeoutGPU: the freeze-out surface
 # found on the GPU (Metal and CUDA; Cornelius in float, gpu/cornelius_flat.h;
 # the same cubes and cell counts as the CPU, the energy through the surface
 # within ~2e-7), the default where the run allows it; <freeze_out_surface_gpu>
 # 0 keeps the CPU search, bit for bit; and the CPU search's interpolation field
 # by field (bit-identical)
-commitHash="cfed4895eb00f2f2a84aa8c072fe1049403653cb"
+commitHash="042e312519ee257fbe645c0cca335e60a492c4d7"
 
 # (MUSIC4GPU moved from jhputschke to glacier-hic in 2026-12; same branches and commits)
 git clone https://github.com/glacier-hic/MUSIC4GPU.git -b XSCAPE $folderName
