@@ -20,6 +20,9 @@
 #include "FluidEvolutionHistory.h"
 #include "FluidCellInfo.h"
 #include "LinearInterpolation.h"
+#include <cmath>
+#include <stdexcept>
+#include <string>
 #include "JetScapeLogger.h"
 
 namespace Jetscape {
@@ -213,16 +216,28 @@ FluidCellInfo EvolutionHistory::GetFluidCell(int id_tau, int id_x, int id_y,
   }
   // otherwise construct the fluid cell info from data_vector and data_info,
   // with the names resolved once by SetDataInfo where they are current
+  const std::size_t first =
+      static_cast<std::size_t>(record_starting_id) * entries_per_record;
+  if (first + entries_per_record > data_vector.size())
+    throw std::out_of_range("EvolutionHistory::GetFluidCell: cell " +
+                            std::to_string(record_starting_id) +
+                            " lies beyond the stored data");
+  return CellFromRecord(data_vector.data() + first);
+}
+
+/**
+ * @brief Builds a FluidCellInfo from one stored record (data_info.size()
+ * values in data_info's order); fields the record does not name stay zero.
+ */
+FluidCellInfo EvolutionHistory::CellFromRecord(const float *record) const {
+  const int entries_per_record = data_info.size();
   FluidCellInfo cell;
   FluidCellInfo *const fluid_cell_ptr = &cell;
   const bool resolved = data_ids.size() == data_info.size();
-
-  const std::size_t first =
-      static_cast<std::size_t>(record_starting_id) * entries_per_record;
   for (int i = 0; i < entries_per_record; i++) {
     auto entry_name =
         resolved ? data_ids[i] : ResolveEntryName(data_info.at(i));
-    auto entry_data = data_vector.at(first + i);
+    auto entry_data = record[i];
     switch (entry_name) {
       case ENTRY_ENERGY_DENSITY:
         fluid_cell_ptr->energy_density = entry_data;
@@ -391,6 +406,111 @@ FluidCellInfo EvolutionHistory::get(Jetscape::real tau, Jetscape::real x,
   auto bulk1 = GetAtTimeStep(id_tau + 1, x, y, eta);
   return (LinearInt(tau0, tau1, bulk0, bulk1, tau));
 }
+
+Jetscape::real EvolutionHistory::GetCellTemperature(int id_tau, int id_x,
+                                                    int id_y,
+                                                    int id_eta) const {
+  const int entries_per_record = data_info.size();
+  if (entries_per_record == 0 || data_ids.size() != data_info.size())
+    return GetFluidCell(id_tau, id_x, id_y, id_eta).temperature;
+  // the last temperature entry, as GetFluidCell's switch keeps the last one
+  int offset = -1;
+  for (int i = 0; i < entries_per_record; i++)
+    if (data_ids[i] == ENTRY_TEMPERATURE)
+      offset = i;
+  if (offset < 0)
+    return 0.;
+  const int id_eta_corrected = (neta == 0 || neta == 1) ? 0 : id_eta;
+  const std::size_t first =
+      static_cast<std::size_t>(CellIndex(id_tau, id_x, id_y, id_eta_corrected)) *
+      entries_per_record;
+  return data_vector.at(first + offset);
+}
+
+// The products and sums below are separate statements on purpose: as in
+// TrilinearInt and LinearInt, where each product is a FluidCellInfo operator
+// call, no multiply-add may be fused, so that the values stay those of get().
+#if defined(__clang__)
+#pragma clang fp contract(off)
+#endif
+FluidCellInfo EvolutionHistory::GetInterpolated(Jetscape::real tau,
+                                                Jetscape::real x,
+                                                Jetscape::real y,
+                                                Jetscape::real eta) const {
+  constexpr int kMaxEntries = 32;
+  const int n = data_info.size();
+  if (n == 0 || n > kMaxEntries || data_ids.size() != data_info.size() ||
+      boost_invariant || neta <= 1)
+    return get(tau, x, y, eta);
+  if (get_data_size() == 0 || CheckInRange(tau, x, y, eta) == 0)
+    return FluidCellInfo();
+
+  const int id_tau = GetIdTau(tau);
+  const int id_x = GetIdX(x), id_y = GetIdY(y), id_eta = GetIdEta(eta);
+  const real tau0 = TauCoord(id_tau), tau1 = TauCoord(id_tau + 1);
+  const real x0 = XCoord(id_x), x1 = XCoord(id_x + 1);
+  const real y0 = YCoord(id_y), y1 = YCoord(id_y + 1);
+  const real eta0 = EtaCoord(id_eta), eta1 = EtaCoord(id_eta + 1);
+  // TrilinearInt's weights, in its order of operations
+  const real t = (x - x0) / (x1 - x0);
+  const real u = (y - y0) / (y1 - y0);
+  const real v = (eta - eta0) / (eta1 - eta0);
+  if (!(std::isfinite(u) && std::isfinite(t) && std::isfinite(v)))
+    return get(tau, x, y, eta);
+  const real w[8] = {(1 - t) * (1 - u) * (1 - v), (1 - t) * (1 - u) * v,
+                     (1 - t) * u * (1 - v),       (1 - t) * u * v,
+                     t * (1 - u) * (1 - v),       t * (1 - u) * v,
+                     t * u * (1 - v),             t * u * v};
+
+  float at[2][kMaxEntries];
+  for (int k = 0; k < 2; k++) {
+    const int it = id_tau + k;
+    // the corners in TrilinearInt's order: f000, f001, f010, ..., f111
+    // (x, y, eta offsets as GetAtTimeStep passes them)
+    const float *rec[8];
+    for (int c = 0; c < 8; c++) {
+      const std::size_t first =
+          static_cast<std::size_t>(CellIndex(it, id_x + ((c >> 2) & 1),
+                                             id_y + ((c >> 1) & 1),
+                                             id_eta + (c & 1))) * n;
+      if (first + n > data_vector.size())
+        return get(tau, x, y, eta);
+      rec[c] = data_vector.data() + first;
+    }
+    for (int i = 0; i < n; i++) {
+      float acc = rec[0][i];
+      acc *= w[0];
+      for (int c = 1; c < 8; c++) {
+        float term = rec[c][i];
+        term *= w[c];
+        acc = acc + term;
+      }
+      at[k][i] = acc;
+    }
+  }
+  // LinearInt(tau0, tau1, bulk0, bulk1, tau):
+  // ((tau - tau0) * bulk1 + (tau1 - tau) * bulk0) / (tau1 - tau0)
+  const real a1 = tau - tau0;
+  const real a0 = tau1 - tau;
+  const real den = tau1 - tau0;
+  // FluidCellInfo's operator/: a *= 1.0 / b, through operator*=(real), so the
+  // factor is rounded to real before it multiplies
+  const real inv = 1.0 / den;
+  float out[kMaxEntries];
+  for (int i = 0; i < n; i++) {
+    float p1 = at[1][i];
+    p1 *= a1;
+    float p0 = at[0][i];
+    p0 *= a0;
+    float r = p1 + p0;
+    r *= inv;
+    out[i] = r;
+  }
+  return CellFromRecord(out);
+}
+#if defined(__clang__)
+#pragma clang fp contract(on)
+#endif
 
 /**
  * @brief Computes the fluid cell information at a given spacetime point.

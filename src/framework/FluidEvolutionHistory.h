@@ -496,6 +496,26 @@ class EvolutionHistory {
   FluidCellInfo GetFluidCell(int id_tau, int id_x, int id_y, int id_eta) const;
 
   /**
+   * @brief The temperature of one lattice cell, GetFluidCell(...).temperature,
+   * read from the stored record without building the whole FluidCellInfo.
+   */
+  Jetscape::real GetCellTemperature(int id_tau, int id_x, int id_y,
+                                    int id_eta) const;
+
+  /**
+   * @brief get(tau, x, y, eta), interpolating the stored records field by
+   * field instead of 16 whole FluidCellInfo: the same operations on each
+   * field, so the same values, several times faster. Falls back to get() for
+   * 2+1D histories, histories stored as FluidCellInfo, and points where get()
+   * takes its lower-dimensional branches.
+   */
+  FluidCellInfo GetInterpolated(Jetscape::real tau, Jetscape::real x,
+                                Jetscape::real y, Jetscape::real eta) const;
+
+  /** A FluidCellInfo from one stored record (data_info.size() values). */
+  FluidCellInfo CellFromRecord(const float *record) const;
+
+  /**
    * @brief Retrieves the FluidCellInfo at a given spatial point and time step.
    *
    * This function fetches the fluid cell information at a specific
