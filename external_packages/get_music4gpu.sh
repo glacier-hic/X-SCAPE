@@ -76,7 +76,7 @@ folderName="music4gpu"
 # defaults to 0 (the CPU search), like string_source_gpu
 # (MUSIC4GPU isosurface-gpu) IsosurfaceGPU: X-SCAPE's SurfaceFinder search on
 # the GPU (SurfaceFinder::set_gpu)
-commitHash="a2017cc50f62659fd1040c30d86bb1b515e742d3"
+commitHash="0792955dbb74f6062eca0193603d38c73044069d"
 
 # (MUSIC4GPU moved from jhputschke to glacier-hic in 2026-12; same branches and commits)
 git clone https://github.com/glacier-hic/MUSIC4GPU.git -b XSCAPE $folderName
