@@ -75,6 +75,16 @@ class SurfaceFinder {
   /// @brief Set once the non-zero-pi-at-eta!=0 warning has been printed.
   std::atomic<bool> warned_pi_frame_{false};
 
+  /// @brief Search the 4D surface's cubes on the GPU (set_gpu).
+  bool use_gpu_ = false;
+
+  /// @brief Find_full_hypersurface_4D's GPU search (music4gpu IsosurfaceGPU):
+  /// false, with a message, if it cannot run (the caller searches on the CPU).
+  bool Find_full_hypersurface_4D_gpu(const std::vector<double> &T_node,
+                                     int ntime, int neta, int nx, int ny,
+                                     const std::array<double, 4> &spacing,
+                                     bool nodes_are_cells);
+
  public:
   /**
    * @brief Prepares a `SurfaceCellInfo` object with the given parameters.
@@ -126,6 +136,19 @@ class SurfaceFinder {
    * dx = dy = 0.2 fm, deta = 0.2). Non-positive values keep the default.
    * Call before Find_full_hypersurface().
    */
+  /**
+   * @brief Search the 3+1D surface on the GPU (music4gpu's IsosurfaceGPU, a
+   * GPU build with MUSIC): the cubes the surface may cross (the same test, exact)
+   * and Cornelius in them, in float; the fields at the elements and the surface
+   * cells as on the CPU, in the same order. Used only where the lattice is the
+   * stored grid (its nodes the stored cells) and every node temperature is finite;
+   * otherwise, and in a CPU build, the CPU search runs and says why.
+   */
+  void set_gpu(bool on) { use_gpu_ = on; }
+
+  /// @brief Whether a GPU search is compiled into this build.
+  static bool gpu_compiled();
+
   void set_lattice_spacing(Jetscape::real dtau, Jetscape::real dx,
                            Jetscape::real deta) {
     if (dtau > 0.)

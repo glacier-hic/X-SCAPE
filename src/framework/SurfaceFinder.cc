@@ -18,6 +18,13 @@
 #include "SurfaceFinder.h"
 
 #include <Cornelius/Cornelius.h>
+#ifdef JETSCAPE_SURFACE_GPU
+#include <chrono>
+#include <cstdio>
+#include <memory>
+#include <mutex>
+#include "gpu/IsosurfaceGPU.h"
+#endif
 using JetscapeCornelius::Cornelius;
 #include <cmath>
 
@@ -452,6 +459,10 @@ void SurfaceFinder::Find_full_hypersurface_4D() {
     return T_node[((it * ne1 + l) * nx1 + i) * ny1 + j];
   };
 
+  if (use_gpu_ && Find_full_hypersurface_4D_gpu(T_node, ntime, neta, nx, ny,
+                                                lattice_spacing, nodes_are_cells))
+    return;
+
   int surface_cell_list_sz = ntime * nx * ny * neta;
   std::vector<std::vector<SurfaceCellInfo>> surface_cell_list_local;
   surface_cell_list_local.resize(surface_cell_list_sz);
@@ -525,6 +536,162 @@ void SurfaceFinder::Find_full_hypersurface_4D() {
       surface_cell_list.push_back(surface_cell_list_local[i][j]);
     }
   }
+}
+
+bool SurfaceFinder::gpu_compiled() {
+#ifdef JETSCAPE_SURFACE_GPU
+  return true;
+#else
+  return false;
+#endif
+}
+
+/**
+ * @brief Find_full_hypersurface_4D's search on the GPU (music4gpu
+ * IsosurfaceGPU): the cubes the surface may cross, by cube_intersects_4D's test
+ * on the same node temperatures (exact), and Cornelius in them in float; then,
+ * as on the CPU, the centres, the fields interpolated there and the surface
+ * cells, in the CPU's order (cube by cube, tau, eta, x, y). A cube that
+ * Cornelius cannot do in float is done on the CPU. Returns false (and the
+ * caller searches on the CPU) where it cannot run: no GPU build or device, a
+ * lattice that is not the stored grid (its node temperatures would be
+ * interpolated values, not floats), a non-finite node temperature, a lattice
+ * too large for 32-bit indices.
+ */
+bool SurfaceFinder::Find_full_hypersurface_4D_gpu(
+    const std::vector<double> &T_node, int ntime, int neta, int nx, int ny,
+    const std::array<double, 4> &spacing, bool nodes_are_cells) {
+#ifndef JETSCAPE_SURFACE_GPU
+  static bool said = false;
+  if (!said) {
+    JSWARN << "SurfaceFinder: a GPU search was asked for, but this build has "
+              "none (X-SCAPE with MUSIC and USE_CUDA or USE_METAL): on the CPU";
+    said = true;
+  }
+  return false;
+#else
+  auto refuse = [](const std::string &why) {
+    JSWARN << "SurfaceFinder: the GPU search " << why << "; on the CPU";
+    return false;
+  };
+  if (!nodes_are_cells)
+    return refuse("needs the Cornelius lattice to be the stored grid (the "
+                  "nodes the stored cells)");
+  if (!IsosurfaceGPU::fits(ntime, neta, nx, ny))
+    return refuse("cannot index a lattice this large");
+  // one searcher per process, its device buffers kept from event to event
+  static std::mutex mtx;
+  static std::unique_ptr<IsosurfaceGPU> iso;
+  std::lock_guard<std::mutex> lock(mtx);
+  if (!IsosurfaceGPU::available())
+    return refuse("has no GPU or no kernels");
+  if (!iso)
+    iso.reset(new IsosurfaceGPU());
+
+  using clock = std::chrono::steady_clock;
+  auto ms = [](clock::time_point a, clock::time_point b) {
+    return std::chrono::duration<double, std::milli>(b - a).count();
+  };
+  const auto t0 = clock::now();
+  // the node temperatures are stored floats: as floats they are exact
+  std::vector<float> nodes(T_node.size());
+  bool finite = true;
+#pragma omp parallel for reduction(&& : finite) schedule(static)
+  for (long k = 0; k < (long)T_node.size(); ++k) {
+    nodes[k] = static_cast<float>(T_node[k]);
+    finite = finite && std::isfinite(T_node[k]);
+  }
+  if (!finite)
+    return refuse("needs finite node temperatures");
+  const double L[4] = {spacing[0], spacing[1], spacing[2], spacing[3]};
+  IsosurfaceGPUResult r;
+  const auto t1 = clock::now();
+  if (!iso->find(nodes.data(), ntime, neta, nx, ny, T_cut, L, r))
+    return refuse("failed");
+  const auto t2 = clock::now();
+
+  const long nx1 = nx + 1, ny1 = ny + 1, ne1 = neta + 1;
+  auto T_at = [&](long it, long l, long i, long j) {
+    return T_node[((it * ne1 + l) * nx1 + i) * ny1 + j];
+  };
+  const auto grid_tau0 = bulk_info.Tau0();
+  const auto grid_x0 = bulk_info.XMin();
+  const auto grid_y0 = bulk_info.YMin();
+  const auto grid_eta0 = bulk_info.EtaMin();
+  const double grid_dt = spacing[0], grid_dx = spacing[1], grid_dy = spacing[2],
+               grid_deta = spacing[3];
+  const long n = (long)iso->listed();
+  std::vector<std::vector<SurfaceCellInfo>> cells(n);
+  long on_cpu = 0;
+#pragma omp parallel reduction(+ : on_cpu)
+  {
+    std::unique_ptr<Cornelius> cornelius_ptr;   // for the cubes float cannot do
+    std::array<std::array<std::array<std::array<double, 2>, 2>, 2>, 2> cube{};
+#pragma omp for schedule(dynamic, 256)
+    for (long c = 0; c < n; ++c) {
+      const unsigned q = iso->cube(c);
+      const int j = q % ny, i = (q / ny) % nx, l = (q / ny / nx) % neta,
+                itime = q / ny / nx / neta;
+      const auto tau_local = grid_tau0 + (itime + 0.5) * grid_dt;
+      const auto eta_local = grid_eta0 + (l + 0.5) * grid_deta;
+      const auto x_local = grid_x0 + (i + 0.5) * grid_dx;
+      const auto y_local = grid_y0 + (j + 0.5) * grid_dy;
+      int count = iso->count(c);
+      if (count < 0) {
+        if (!cornelius_ptr) {
+          cornelius_ptr.reset(new Cornelius());
+          cornelius_ptr->init_cornelius(4, T_cut, spacing);
+        }
+        for (int a = 0; a < 2; a++)
+          for (int b = 0; b < 2; b++)
+            for (int cc = 0; cc < 2; cc++)
+              for (int d = 0; d < 2; d++)
+                cube[a][b][cc][d] = T_at(itime + a, l + d, i + b, j + cc);
+        cornelius_ptr->find_surface_4d(cube);
+        count = cornelius_ptr->get_number_elements();
+        on_cpu++;
+      }
+      cells[c].reserve(count);
+      for (int e = 0; e < count; ++e) {
+        double cen[4], nor[4];
+        if (iso->count(c) < 0) {
+          for (int d = 0; d < 4; ++d) {
+            cen[d] = cornelius_ptr->get_centroid_element(e, d);
+            nor[d] = cornelius_ptr->get_normal_element(e, d);
+          }
+        } else {
+          const float *el = iso->element(c, e);
+          for (int d = 0; d < 4; ++d) {
+            cen[d] = el[d];
+            nor[d] = el[4 + d];
+          }
+        }
+        const auto tau_center = (cen[0] + tau_local - grid_dt / 2.);
+        const auto x_center = (cen[1] + x_local - grid_dx / 2.);
+        const auto y_center = (cen[2] + y_local - grid_dy / 2.);
+        const auto eta_center = (cen[3] + eta_local - grid_deta / 2.);
+        auto fluid_cell = bulk_info.GetInterpolated(tau_center, x_center,
+                                                    y_center, eta_center);
+        cells[c].push_back(PrepareASurfaceCell(tau_center, x_center, y_center,
+                                               eta_center, nor[0], nor[1],
+                                               nor[2], nor[3], fluid_cell));
+      }
+    }
+  }
+  std::size_t total = 0;
+  for (const auto &v : cells) total += v.size();
+  surface_cell_list.reserve(surface_cell_list.size() + total);
+  for (auto &v : cells)
+    for (auto &cell : v) surface_cell_list.push_back(cell);
+  const auto t3 = clock::now();
+  char tm[160];
+  std::snprintf(tm, sizeof tm, " (nodes %.0f ms, GPU search %.0f ms, cells %.0f ms)",
+                ms(t0, t1), ms(t1, t2), ms(t2, t3));
+  JSINFO << "SurfaceFinder: on the GPU: " << r.crossed << " of " << r.cubes
+         << " cubes crossed, " << total << " surface cells"
+         << (on_cpu ? ", " + std::to_string(on_cpu) + " cubes on the CPU" : "") << tm;
+  return true;
+#endif
 }
 
 /**
