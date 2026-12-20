@@ -240,6 +240,7 @@ struct SurfaceFinderParams {
   Jetscape::real dtau = 0.;    ///< Cornelius lattice dtau [fm]
   Jetscape::real dx = 0.;      ///< Cornelius lattice dx = dy [fm]
   Jetscape::real deta = 0.;    ///< Cornelius lattice deta
+  bool gpu = false;  ///< 3+1D: search on the GPU (SurfaceFinder::set_gpu)
 };
 
 }  // namespace Jetscape

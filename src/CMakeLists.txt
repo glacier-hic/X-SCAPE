@@ -148,6 +148,11 @@ endif()
 if(USE_CUDA)
   target_compile_definitions(JetScape PRIVATE USE_CUDA)
 endif()
+# SurfaceFinder's 3+1D search on the GPU (SurfaceFinder::set_gpu) uses music4gpu's
+# IsosurfaceGPU: with MUSIC in a GPU build.
+if(USE_MUSIC AND (USE_METAL OR USE_CUDA))
+  target_compile_definitions(JetScape PRIVATE JETSCAPE_SURFACE_GPU)
+endif()
 
 target_link_libraries(
   JetScape
