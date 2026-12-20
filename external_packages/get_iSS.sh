@@ -22,11 +22,13 @@
 # uncorrelated sampling is unchanged; branch deltaf_table_cache: the NEoS-BQS delta f
 # tables parsed once per process, not once per sampled surface; branch wake_in_2d:
 # decay_vertex_at_production, the decay products at their primary's production point, for
-# the 2+1D wake's moment legs -- until they are merged upstream)
+# the 2+1D wake's moment legs -- until they are merged upstream; branch glacier, as
+# glacier's lock: + glacier-hic/iSS #1, SMASH-list decays with daughter masses that fit
+# as floats instead of exit(1), with its unit test)
 folderName="iSS"
-commitHash="fdf50d39eb4d00dbc320d0f1b99e4c0aabfac2ed"
+commitHash="986900d59daf607cb5eb5b65462b9089664d2465"
 
-git clone https://github.com/glacier-hic/iSS -b wake_in_2d iSS
+git clone https://github.com/glacier-hic/iSS -b glacier iSS
 cd $folderName
 git checkout $commitHash
 
