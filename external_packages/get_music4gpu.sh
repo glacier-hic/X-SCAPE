@@ -74,9 +74,9 @@ folderName="music4gpu"
 # by field (bit-identical)
 # (MUSIC4GPU #30) the GPU freeze-out surface opt-in: freeze_out_surface_gpu
 # defaults to 0 (the CPU search), like string_source_gpu
-# (MUSIC4GPU isosurface-gpu) IsosurfaceGPU: X-SCAPE's SurfaceFinder search on
-# the GPU (SurfaceFinder::set_gpu)
-commitHash="0792955dbb74f6062eca0193603d38c73044069d"
+# (MUSIC4GPU #31) IsosurfaceGPU: X-SCAPE's SurfaceFinder search on the GPU
+# (SurfaceFinder::set_gpu)
+commitHash="071e99701d01c9be64abb2395e79632a0f8e47e3"
 
 # (MUSIC4GPU moved from jhputschke to glacier-hic in 2026-12; same branches and commits)
 git clone https://github.com/glacier-hic/MUSIC4GPU.git -b XSCAPE $folderName
