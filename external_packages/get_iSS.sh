@@ -24,9 +24,11 @@
 # decay_vertex_at_production, the decay products at their primary's production point, for
 # the 2+1D wake's moment legs -- until they are merged upstream; branch glacier, as
 # glacier's lock: + glacier-hic/iSS #1, SMASH-list decays with daughter masses that fit
-# as floats instead of exit(1), with its unit test)
+# as floats instead of exit(1), with its unit test; + glacier-hic/iSS #2, the yields by
+# thermodynamic state and the sampling tables built with them: the same hadrons, 40-60 %
+# less time per surface)
 folderName="iSS"
-commitHash="986900d59daf607cb5eb5b65462b9089664d2465"
+commitHash="e0ea702d5577498a86855008cddad74670024f65"
 
 git clone https://github.com/glacier-hic/iSS -b glacier iSS
 cd $folderName
