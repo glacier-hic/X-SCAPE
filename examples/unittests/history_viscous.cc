@@ -23,6 +23,7 @@
 //                (1 + delta_pipi tau_pi theta).
 
 #include <cmath>
+#include <cstdio>
 #include <vector>
 
 #include "FluidEvolutionHistory.h"
@@ -158,4 +159,74 @@ TEST(HistoryViscous, RejectsCartesianHistories) {
   std::vector<double> e, P, T;
   Eos(e, P, T);
   EXPECT_THROW(HistoryViscous(h, e, P, T), std::invalid_argument);
+}
+
+// The GPU path (opt-in, float) against the CPU path (double) on a flow with
+// transverse expansion and a longitudinal offset that changes along the grid.
+TEST(HistoryViscous, GpuMatchesCpu) {
+  if (!HistoryViscous::GpuAvailable()) {
+    std::printf("HistoryViscous.GpuMatchesCpu: no GPU path in this build, not run\n");
+    return;
+  }
+  const std::vector<std::string> fields = {"temperature", "energy_density",
+                                           "vx", "vy", "vz"};
+  std::vector<float> data;
+  for (int l = 0; l < kNtau; l++)
+    for (int i = 0; i < kNx; i++)
+      for (int j = 0; j < kNy; j++)
+        for (int k = 0; k < kNeta; k++) {
+          const double tau = kTau0 + l * kDtau, x = kX0 + i * kDx,
+                       y = kX0 + j * kDx, eta = kEta0 + k * kDeta;
+          const double e = 2.0 * std::exp(-(x * x + y * y) / 8.) / (tau / kTau0);
+          const double ux = 0.05 * x * tau, uy = 0.04 * y * tau,
+                       ue = 0.03 * std::sin(eta);
+          const double ut = std::sqrt(1 + ux * ux + uy * uy + ue * ue);
+          const double lt = ut * std::cosh(eta) + ue * std::sinh(eta);
+          const double lz = ut * std::sinh(eta) + ue * std::cosh(eta);
+          data.push_back(0.2f);
+          data.push_back(static_cast<float>(e));
+          data.push_back(static_cast<float>(ux / lt));
+          data.push_back(static_cast<float>(uy / lt));
+          data.push_back(static_cast<float>(lz / lt));
+        }
+  EvolutionHistory hist;
+  hist.FromVector(data, fields, kTau0, kDtau, kX0, kDx, kNx, kX0, kDx, kNy,
+                  kEta0, kDeta, kNeta, false);
+  hist.boost_invariant = false;
+  std::vector<double> e, P, T;
+  Eos(e, P, T);
+  std::vector<SurfaceCellInfo> cells;
+  for (int c = 0; c < 400; c++) {
+    auto cell = Cell(0.6 + 0.0085 * c, -1.5 + 0.0075 * c);
+    cell.x = -2.5 + 0.0125 * c;
+    cell.y = 2.0 - 0.01 * c;
+    cell.umu[1] = 0.05 * cell.x * cell.tau;
+    cell.umu[2] = 0.04 * cell.y * cell.tau;
+    cell.umu[3] = 0.03 * std::sin(cell.eta);
+    cell.umu[0] = std::sqrt(1 + cell.umu[1] * cell.umu[1] +
+                            cell.umu[2] * cell.umu[2] + cell.umu[3] * cell.umu[3]);
+    cells.push_back(cell);
+  }
+  auto gpu_cells = cells;
+  HistoryViscousParams p;
+  p.T_cut = 0.;
+  HistoryViscous cpu(hist, e, P, T, p);
+  cpu.Fill(cells);
+  EXPECT_FALSE(cpu.UsedGpu());
+  p.gpu = true;
+  HistoryViscous gpu(hist, e, P, T, p);
+  gpu.Fill(gpu_cells);
+  ASSERT_TRUE(gpu.UsedGpu());
+  double num = 0., den = 0., bn = 0., bd = 0.;
+  for (std::size_t c = 0; c < cells.size(); c++) {
+    for (int k = 0; k < 10; k++) {
+      num += std::pow(cells[c].pi[k] - gpu_cells[c].pi[k], 2);
+      den += std::pow(cells[c].pi[k], 2);
+    }
+    bn += std::pow(cells[c].bulk_Pi - gpu_cells[c].bulk_Pi, 2);
+    bd += std::pow(cells[c].bulk_Pi, 2);
+  }
+  EXPECT_GT(den, 0.);
+  EXPECT_LT(std::sqrt(num / den), 1e-4);
+  EXPECT_LT(std::sqrt(bn / bd), 1e-4);
 }

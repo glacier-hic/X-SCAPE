@@ -22,6 +22,12 @@
 #include <stdexcept>
 #include <string>
 
+#ifdef JETSCAPE_SURFACE_GPU
+#include <mutex>
+#include "gpu/HistoryViscousGPU.h"
+#endif
+#include "JetScapeLogger.h"
+
 namespace Jetscape {
 
 namespace {
@@ -147,7 +153,123 @@ void HistoryViscous::VelocityAt(int k, std::vector<double> &u) const {
   }
 }
 
+bool HistoryViscous::GpuAvailable() {
+#ifdef JETSCAPE_SURFACE_GPU
+  return HistoryViscousGPU::available();
+#else
+  return false;
+#endif
+}
+
+// the cells' order by tau and the frame after which each is filled: the same
+// rule as Fill's CPU path (tau <= TauCoord(k); the last frame takes the rest)
+bool HistoryViscous::FillGpu(std::vector<SurfaceCellInfo> &cells) const {
+#ifdef JETSCAPE_SURFACE_GPU
+  if (!HistoryViscousGPU::available()) return false;
+  const int nt = hist_.ntau;
+  const unsigned n = unsigned(hist_.nx) * hist_.ny * hist_.neta;
+  if (hist_.data_vector.size() <
+      std::size_t(nt) * n * hist_.data_info.size())
+    return false;
+  std::vector<std::size_t> order(cells.size());
+  std::iota(order.begin(), order.end(), 0);
+  std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+    return cells[a].tau < cells[b].tau;
+  });
+  std::vector<float> c8(cells.size() * 8), out(cells.size() * 11);
+  std::vector<unsigned> frame_end(nt);
+  std::size_t next = 0;
+  for (int k = 0; k < nt; k++) {
+    while (next < order.size() &&
+           (k == nt - 1 || cells[order[next]].tau <= hist_.TauCoord(k)))
+      next++;
+    frame_end[k] = unsigned(next);
+  }
+  for (std::size_t o = 0; o < order.size(); o++) {
+    const auto &c = cells[order[o]];
+    const float v[8] = {float(c.tau), float(c.x), float(c.y), float(c.eta),
+                        float(c.umu[0]), float(c.umu[1]), float(c.umu[2]),
+                        float(c.umu[3])};
+    std::copy(v, v + 8, c8.begin() + o * 8);
+  }
+  std::vector<float> eos(eos_e_.size() * 4);
+  for (std::size_t i = 0; i < eos_e_.size(); i++) {
+    eos[4 * i] = float(eos_e_[i]);
+    eos[4 * i + 1] = float(eos_P_[i]);
+    eos[4 * i + 2] = float(eos_T_[i]);
+    eos[4 * i + 3] = float(eos_cs2_[i]);
+  }
+  GPUViscParams g{};
+  g.nx = hist_.nx;
+  g.ny = hist_.ny;
+  g.neta = hist_.neta;
+  g.n = n;
+  g.nrec = hist_.data_info.size();
+  g.ie = ie_;
+  g.ivx = ivx_;
+  g.ivy = ivy_;
+  g.ivz = ivz_;
+  g.m = eos_e_.size();
+  g.shear = p_.shear;
+  g.bulk = p_.bulk;
+  g.tau_min = hist_.tau_min;
+  g.dtau = hist_.dtau;
+  g.x_min = hist_.x_min;
+  g.dx = hist_.dx;
+  g.y_min = hist_.y_min;
+  g.dy = hist_.dy;
+  g.eta_min = hist_.eta_min;
+  g.deta = hist_.deta;
+  g.sh_T_kink = p_.shear_T_kink;
+  g.sh_at_kink = p_.shear_at_kink;
+  g.sh_low = p_.shear_low_T_slope;
+  g.sh_high = p_.shear_high_T_slope;
+  g.bk_max = p_.bulk_max;
+  g.bk_T_peak = p_.bulk_T_peak;
+  g.bk_width = p_.bulk_width;
+  g.bk_lambda = p_.bulk_lambda_asymm;
+  g.relax_shear = p_.shear_relax_time_factor;
+  g.relax_bulk = p_.bulk_relax_time_factor;
+  g.delta_pipi = p_.delta_pipi;
+  g.delta_PiPi = p_.delta_PiPi;
+  g.lambda_piPi = p_.lambda_piPi;
+  g.relax_min = p_.relax_time_min;
+  g.relax_max = p_.relax_time_max;
+  g.T_cut = p_.T_cut;
+  // one GPU object per process, as the GPU surface search keeps its own
+  static std::mutex mtx;
+  static HistoryViscousGPU *gpu = nullptr;
+  std::lock_guard<std::mutex> lock(mtx);
+  if (!gpu) gpu = new HistoryViscousGPU();
+  if (!gpu->fill(hist_.data_vector.data(), nt, g, eos.data(), c8.data(),
+                 unsigned(cells.size()), frame_end.data(), out.data()))
+    return false;
+  for (std::size_t o = 0; o < order.size(); o++) {
+    auto &c = cells[order[o]];
+    for (int k = 0; k < kPi; k++) c.pi[k] = out[o * 11 + k];
+    c.bulk_Pi = out[o * 11 + kPi];
+  }
+  return true;
+#else
+  (void)cells;
+  return false;
+#endif
+}
+
 void HistoryViscous::Fill(std::vector<SurfaceCellInfo> &cells) const {
+  used_gpu_ = false;
+  if (p_.gpu) {
+    if (FillGpu(cells)) {
+      used_gpu_ = true;
+      return;
+    }
+    static bool warned = false;
+    if (!warned) {
+      JSWARN << "HistoryViscous: no GPU path in this build or no device; the "
+                "viscous terms are computed on the CPU.";
+      warned = true;
+    }
+  }
   const int nx = hist_.nx, ny = hist_.ny, neta = hist_.neta;
   const int nt = hist_.ntau;
   const long N = long(nx) * ny * neta;

@@ -54,6 +54,9 @@ struct HistoryViscousParams {
   double T_cut = 0.10;
   bool shear = true;               ///< false: pi^{mu nu} = 0
   bool bulk = true;                ///< false: Pi = 0
+  /// opt-in: run on the GPU (music4gpu's HistoryViscousGPU, Metal or CUDA, in
+  /// float) when the build has one; otherwise, or if it fails, the CPU path
+  bool gpu = false;
 };
 
 /**
@@ -93,17 +96,25 @@ class HistoryViscous {
   /** Sets pi[10] and bulk_Pi of every cell. */
   void Fill(std::vector<SurfaceCellInfo> &cells) const;
 
+  /** The last Fill() ran on the GPU. */
+  bool UsedGpu() const { return used_gpu_; }
+
+  /** A GPU path is compiled in and has a device (HistoryViscousGPU). */
+  static bool GpuAvailable();
+
   double EtaOverS(double T) const;   ///< T in GeV
   double ZetaOverS(double T) const;  ///< T in GeV
 
  private:
   void VelocityAt(int k, std::vector<double> &u) const;
+  bool FillGpu(std::vector<SurfaceCellInfo> &cells) const;
   double Interp(const std::vector<double> &tab, double e) const;
 
   const EvolutionHistory &hist_;
   std::vector<double> eos_e_, eos_P_, eos_T_, eos_cs2_;
   HistoryViscousParams p_;
   int ie_ = -1, ivx_ = -1, ivy_ = -1, ivz_ = -1;
+  mutable bool used_gpu_ = false;
 };
 
 }  // namespace Jetscape
