@@ -163,6 +163,19 @@ class EvolutionHistory {
   bool boost_invariant;
 
   /**
+   * Interpolate the flow velocity in Milne components (default true).
+   * The stored vx, vy, vz are Cartesian lab velocities; between eta_s grid
+   * points a linear interpolation of vz ~ tanh(eta_s) undershoots the curve
+   * and pulls the longitudinal flow toward mid-rapidity, by about
+   * deta^2 tanh(eta_s) / 4 in rapidity (0.024 at deta = 0.3125). With this
+   * flag get() and GetInterpolated() interpolate u^mu = (u^tau, u^x, u^y,
+   * tau u^eta) of the corners instead and return the lab velocities of that
+   * u^mu at the requested eta_s. Only for (tau, x, y, eta_s) histories that
+   * are not boost invariant; false restores the linear interpolation of vz.
+   */
+  bool milne_velocity = true;
+
+  /**
    * The bulk information of hydro dynamics, in the form of
    * vector of FluidCellInfo objects. */
   std::vector<FluidCellInfo> data;
@@ -514,6 +527,17 @@ class EvolutionHistory {
 
   /** A FluidCellInfo from one stored record (data_info.size() values). */
   FluidCellInfo CellFromRecord(const float *record) const;
+
+  /**
+   * @brief With milne_velocity, replaces cell.vx, vy, vz (as get() or
+   * GetInterpolated() interpolated them) by the lab velocities of the
+   * u^mu interpolated in Milne components from the same 16 corners. Leaves
+   * the cell as it is for Cartesian or boost-invariant histories, records
+   * without vx, vy, vz, and corners with |v| >= 1 or non-finite values.
+   */
+  void ApplyMilneVelocity(Jetscape::real tau, Jetscape::real x,
+                          Jetscape::real y, Jetscape::real eta,
+                          FluidCellInfo &cell) const;
 
   /**
    * @brief Retrieves the FluidCellInfo at a given spatial point and time step.

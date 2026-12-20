@@ -404,7 +404,99 @@ FluidCellInfo EvolutionHistory::get(Jetscape::real tau, Jetscape::real x,
   auto tau1 = TauCoord(id_tau + 1);
   auto bulk0 = GetAtTimeStep(id_tau, x, y, eta);
   auto bulk1 = GetAtTimeStep(id_tau + 1, x, y, eta);
-  return (LinearInt(tau0, tau1, bulk0, bulk1, tau));
+  auto cell = LinearInt(tau0, tau1, bulk0, bulk1, tau);
+  ApplyMilneVelocity(tau, x, y, eta, cell);
+  return cell;
+}
+
+/**
+ * @brief The flow velocity interpolated in Milne components (milne_velocity).
+ *
+ * The stored vx, vy, vz are Cartesian lab velocities. Between two eta_s grid
+ * points vz ~ tanh(eta_s) is curved, so the linear interpolation of get()
+ * undershoots it and pulls the longitudinal flow toward mid-rapidity, by
+ * about deta^2 tanh(eta_s) / 4 in rapidity. Here each of the 16 corners gives
+ * u^mu = gamma (cosh eta_c - vz sinh eta_c, vx, vy, vz cosh eta_c - sinh
+ * eta_c) in Milne components at its own eta_c; u^mu is interpolated with the
+ * weights of get() and turned back into lab velocities at the requested eta.
+ * A convex sum of future timelike vectors is timelike, so |v| < 1.
+ */
+void EvolutionHistory::ApplyMilneVelocity(Jetscape::real tau, Jetscape::real x,
+                                          Jetscape::real y, Jetscape::real eta,
+                                          FluidCellInfo &cell) const {
+  if (!milne_velocity || tau_eta_is_tz || boost_invariant || neta <= 1)
+    return;
+  if (get_data_size() == 0 || CheckInRange(tau, x, y, eta) == 0)
+    return;
+  const int n = data_info.size();
+  const bool records = n > 0 && data_ids.size() == data_info.size();
+  int ivx = -1, ivy = -1, ivz = -1;   // the last of each, as CellFromRecord
+  if (records) {
+    for (int i = 0; i < n; i++) {
+      if (data_ids[i] == ENTRY_VX) ivx = i;
+      if (data_ids[i] == ENTRY_VY) ivy = i;
+      if (data_ids[i] == ENTRY_VZ) ivz = i;
+    }
+    if (ivx < 0 || ivy < 0 || ivz < 0)
+      return;
+  }
+  const int id_tau = GetIdTau(tau);
+  const int id_x = GetIdX(x), id_y = GetIdY(y), id_eta = GetIdEta(eta);
+  const double t = (x - XCoord(id_x)) / (XCoord(id_x + 1) - XCoord(id_x));
+  const double u = (y - YCoord(id_y)) / (YCoord(id_y + 1) - YCoord(id_y));
+  const double v =
+      (eta - EtaCoord(id_eta)) / (EtaCoord(id_eta + 1) - EtaCoord(id_eta));
+  const double a = (tau - TauCoord(id_tau)) /
+                   (TauCoord(id_tau + 1) - TauCoord(id_tau));
+  if (!(std::isfinite(t) && std::isfinite(u) && std::isfinite(v) &&
+        std::isfinite(a)))
+    return;
+  double U[4] = {0., 0., 0., 0.};
+  for (int k = 0; k < 2; k++) {
+    const double wk = k ? a : 1. - a;
+    for (int c = 0; c < 8; c++) {
+      const int dx = (c >> 2) & 1, dy = (c >> 1) & 1, de = c & 1;
+      const double w = wk * (dx ? t : 1. - t) * (dy ? u : 1. - u) *
+                       (de ? v : 1. - v);
+      // the corner's eta_s as CellIndex clamps it
+      const int ie = std::min(neta - 1, std::max(0, id_eta + de));
+      double vx, vy, vz;
+      if (records) {
+        const std::size_t first =
+            static_cast<std::size_t>(
+                CellIndex(id_tau + k, id_x + dx, id_y + dy, id_eta + de)) * n;
+        if (first + n > data_vector.size())
+          return;
+        vx = data_vector[first + ivx];
+        vy = data_vector[first + ivy];
+        vz = data_vector[first + ivz];
+      } else {
+        const auto corner =
+            GetFluidCell(id_tau + k, id_x + dx, id_y + dy, id_eta + de);
+        vx = corner.vx;
+        vy = corner.vy;
+        vz = corner.vz;
+      }
+      const double v2 = vx * vx + vy * vy + vz * vz;
+      if (!std::isfinite(v2) || v2 >= 1.)
+        return;
+      const double gamma = 1. / std::sqrt(1. - v2);
+      const double eta_c = EtaCoord(ie);
+      const double ch = std::cosh(eta_c), sh = std::sinh(eta_c);
+      U[0] += w * gamma * (ch - vz * sh);
+      U[1] += w * gamma * vx;
+      U[2] += w * gamma * vy;
+      U[3] += w * gamma * (vz * ch - sh);
+    }
+  }
+  const double ch = std::cosh(eta), sh = std::sinh(eta);
+  const double ut = U[0] * ch + U[3] * sh;
+  const double uz = U[0] * sh + U[3] * ch;
+  if (!(ut > 0.))
+    return;
+  cell.vx = U[1] / ut;
+  cell.vy = U[2] / ut;
+  cell.vz = uz / ut;
 }
 
 Jetscape::real EvolutionHistory::GetCellTemperature(int id_tau, int id_x,
@@ -506,7 +598,9 @@ FluidCellInfo EvolutionHistory::GetInterpolated(Jetscape::real tau,
     r *= inv;
     out[i] = r;
   }
-  return CellFromRecord(out);
+  auto cell = CellFromRecord(out);
+  ApplyMilneVelocity(tau, x, y, eta, cell);
+  return cell;
 }
 #if defined(__clang__)
 #pragma clang fp contract(on)
