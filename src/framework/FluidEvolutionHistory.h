@@ -128,39 +128,46 @@ class InvalidSpaceTimeRange : public std::invalid_argument {
  */
 class EvolutionHistory {
  public:
+  // The grid and the two flags have initializers: a hydro module's bulk_info
+  // is default-constructed, and a module that fills the grid but not a flag
+  // (MpiMusic never sets tau_eta_is_tz) would otherwise read whatever the
+  // heap held.  A non-zero byte there counted as true, and get() then
+  // interpolated the flow velocity without the Milne correction
+  // (ApplyMilneVelocity) for the whole job.
+
   /** @param tau_min Minimum value of tau.*/
-  Jetscape::real tau_min, dtau;  //!< @param dtau Step-size for tau.
+  Jetscape::real tau_min = 0., dtau = 0.;  //!< @param dtau Step-size for tau.
 
   /** @param x_min Minimum value of x. */
-  Jetscape::real x_min, dx;  //!< @param dx Step-size for x.
+  Jetscape::real x_min = 0., dx = 0.;  //!< @param dx Step-size for x.
 
   /** @param y_min Minimum value of y. */
-  Jetscape::real y_min, dy;  //!< @param dy Step-size for y.
+  Jetscape::real y_min = 0., dy = 0.;  //!< @param dy Step-size for y.
 
   /** @param eta_min Minimum value of eta. */
-  Jetscape::real eta_min, deta;  //!< @param deta Step-size for eta.
+  Jetscape::real eta_min = 0., deta = 0.;  //!< @param deta Step-size for eta.
 
   /** @param ntau Number of grid points in tau-axis.. */
-  int ntau;
+  int ntau = 0;
 
   /** @param nx Number of grid points in x-axis. */
-  int nx;
+  int nx = 0;
 
   /** @param ny Number of grid points in y-axis. */
-  int ny;
+  int ny = 0;
 
   //* @param neta Number of grid points in eta-axis. */
-  int neta;
+  int neta = 0;
 
   /**
    * Default is set to false.
    * Set flag tau_eta_is_tz to true if hydro dynamics
    * is setup in (t,x,y,z) coordinate.
    */
-  bool tau_eta_is_tz;
+  bool tau_eta_is_tz = false;
 
   /** Boost_invariant flag. */
-  bool boost_invariant;
+  bool boost_invariant = false;
 
   /**
    * Interpolate the flow velocity in Milne components (default true).
