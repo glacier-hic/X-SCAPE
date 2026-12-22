@@ -24,6 +24,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <new>
 #include <random>
 #include <string>
 #include <vector>
@@ -178,4 +179,26 @@ TEST(EvolutionMilneVelocity, CartesianHistoriesUnchanged) {
     const auto b = off.get(p[0], p[1], p[2], p[3]);
     ASSERT_TRUE(SameBits(a.vz, b.vz));
   }
+}
+
+TEST(EvolutionMilneVelocity, DefaultHistoryHasItsFlagsCleared) {
+  // A hydro module's bulk_info is default-constructed and then filled member
+  // by member; MpiMusic sets the grid and boost_invariant, never
+  // tau_eta_is_tz. Without initializers the flag was whatever the memory
+  // held, and a non-zero byte read as "Cartesian": get() then skipped the
+  // Milne interpolation for the whole job. So: a history constructed in
+  // memory that held other data has both flags false and an empty grid.
+  alignas(EvolutionHistory) unsigned char buf[sizeof(EvolutionHistory)];
+  std::memset(buf, 0xFF, sizeof buf);
+  auto *hist = new (buf) EvolutionHistory;
+  EXPECT_FALSE(hist->tau_eta_is_tz);
+  EXPECT_FALSE(hist->boost_invariant);
+  EXPECT_TRUE(hist->milne_velocity);
+  EXPECT_EQ(hist->ntau, 0);
+  EXPECT_EQ(hist->nx, 0);
+  EXPECT_EQ(hist->ny, 0);
+  EXPECT_EQ(hist->neta, 0);
+  EXPECT_EQ(hist->dtau, 0.f);
+  EXPECT_EQ(hist->deta, 0.f);
+  hist->~EvolutionHistory();
 }
