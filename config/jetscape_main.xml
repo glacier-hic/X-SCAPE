@@ -781,7 +781,18 @@
            of 8 x 8 x 4 cells within active_region_halo cells of a cell with
            e > active_region_eps [GeV/fm^3] or a source term, rebuilt every
            active_region_dtau [fm/c]; the other cells stay frozen.  Not
-           bit-identical (vacuum level only).  0: the whole grid. -->
+           bit-identical (vacuum level only).  0: the whole grid.
+           These tags are read from the first <Hydro><MUSIC> block for every
+           MUSIC instance; the same tags inside an instance's own block
+           override them for that instance.  A two-stage jet leg (MUSIC_2)
+           can so have a tighter region of its own, e.g. e > 0.1 GeV/fm^3
+           (0.4 of the freeze-out energy density at T = 0.15 GeV) with halo 4:
+           only its freeze-out surface is used, and it still starts from the
+           background's checkpoint.  The background's region is not the
+           place for that: its evolution is the medium the showers and the
+           liquefier read, also outside the freeze-out surface.  The value
+           has to stay below the freeze-out energy density (music4gpu
+           otherwise evolves the whole grid, with a warning). -->
       <active_region_eps>0</active_region_eps>
       <active_region_halo>3</active_region_halo>
       <active_region_dtau>0.1</active_region_dtau>

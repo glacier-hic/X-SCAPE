@@ -267,9 +267,18 @@ void MpiMusic::InitializeHydro(Parameter parameter_list) {
   // <active_region_eps> [GeV/fm^3] > 0 turns it on (absent or 0: the whole
   // grid), <active_region_halo> [cells, default 3] and <active_region_dtau>
   // [fm/c, default 0.1] set the margin and how often the region is rebuilt.
+  // The first <Hydro><MUSIC> block sets them for every instance; the same
+  // tags inside this instance's own block (matched by <name>) override them.
+  // A two-stage jet leg can so have a region of its own, tighter than the
+  // background's: only its freeze-out surface is used, while the background's
+  // evolution is the medium the showers and the liquefier read, also outside
+  // the freeze-out surface (music4gpu README: the jet leg's region).
   double active_region_eps = 0.;
   if (auto *el = JetScapeXML::Instance()->GetElement(
           {"Hydro", "MUSIC", "active_region_eps"}, false)) {
+    el->QueryDoubleText(&active_region_eps);
+  }
+  if (auto *el = OwnMusicBlockElement("active_region_eps")) {
     el->QueryDoubleText(&active_region_eps);
   }
   if (active_region_eps > 0.) {
@@ -279,8 +288,14 @@ void MpiMusic::InitializeHydro(Parameter parameter_list) {
             {"Hydro", "MUSIC", "active_region_halo"}, false)) {
       el->QueryIntText(&active_region_halo);
     }
+    if (auto *el = OwnMusicBlockElement("active_region_halo")) {
+      el->QueryIntText(&active_region_halo);
+    }
     if (auto *el = JetScapeXML::Instance()->GetElement(
             {"Hydro", "MUSIC", "active_region_dtau"}, false)) {
+      el->QueryDoubleText(&active_region_dtau);
+    }
+    if (auto *el = OwnMusicBlockElement("active_region_dtau")) {
       el->QueryDoubleText(&active_region_dtau);
     }
     music_hydro_ptr->set_parameter("active_region_eps", active_region_eps);
