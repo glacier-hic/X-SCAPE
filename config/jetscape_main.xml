@@ -792,7 +792,9 @@
            place for that: its evolution is the medium the showers and the
            liquefier read, also outside the freeze-out surface.  The value
            has to stay below the freeze-out energy density (music4gpu
-           otherwise evolves the whole grid, with a warning). -->
+           otherwise evolves the whole grid, with a warning).
+           (Drivers recognize this X-SCAPE by the name
+           active_region_per_instance in this comment.) -->
       <active_region_eps>0</active_region_eps>
       <active_region_halo>3</active_region_halo>
       <active_region_dtau>0.1</active_region_dtau>
