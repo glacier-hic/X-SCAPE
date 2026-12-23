@@ -249,6 +249,21 @@ void MpiMusic::InitializeHydro(Parameter parameter_list) {
                  : "to the computing cell, the old rule "
                    "(<symmetric_flux_fallback> 0)");
 
+  // <kt_face_flux> (music4gpu, CUDA; opt-in): 1 computes the KT flux through
+  // every face once instead of once in each of its two cells (half the
+  // reconstructions of the ideal step). The symmetric fallback's fluxes, so it
+  // needs <symmetric_flux_fallback> 1; the results agree with 0 to float
+  // rounding, not bit for bit. Absent or 0: the fluxes per cell.
+  int kt_face_flux = 0;
+  if (auto *el = JetScapeXML::Instance()->GetElement(
+          {"Hydro", "MUSIC", "kt_face_flux"}, false)) {
+    el->QueryIntText(&kt_face_flux);
+  }
+  if (kt_face_flux != 0) {
+    music_hydro_ptr->set_parameter("kt_face_flux", kt_face_flux);
+    JSINFO << "MUSIC: KT fluxes once per face (<kt_face_flux> 1; GPU only)";
+  }
+
   // <quest_revert_as_cpu> (music4gpu): the GPU shear regulator sets W^{mu nu}
   // to 0 when pi^{mu nu} pi_{mu nu} comes out negative, as the CPU does (1,
   // the default since 2026-11-17). 0 keeps the old GPU clamp.

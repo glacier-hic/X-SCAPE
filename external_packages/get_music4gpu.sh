@@ -78,7 +78,18 @@ folderName="music4gpu"
 # (SurfaceFinder::set_gpu)
 # (MUSIC4GPU #32) HistoryViscousGPU: X-SCAPE's HistoryViscous (pi, Pi rebuilt
 # from a stored history) on the GPU, opt-in (HistoryViscousParams::gpu)
-commitHash="d4577ca1290e8504f0961f5b6d5033446a734b84"
+# (MUSIC4GPU #33) the viscous update as one CUDA kernel, the four kernels'
+# result bit for bit with nvcc 13; every process tests that and keeps the four
+# kernels where the build differs (nvcc 12), MUSIC_VISCOUS_FUSED = 0, 1, check
+# (MUSIC4GPU #34) kt_face_flux 1: the KT fluxes once per face (3+1D, opt-in,
+# float rounding), for <Hydro><MUSIC><kt_face_flux>
+# (MUSIC4GPU #35) Metal ports of both, off unless asked for (no gain on an M3 Max)
+# (MUSIC4GPU #36) the active region: a run may start from the checkpoint of a
+# run with a larger region (MUSIC_2's own <active_region_eps>, <active_region_halo>)
+# (MUSIC4GPU #37) the freeze-out surface vector's storage kept between runs
+# (MUSIC4GPU #38) CUDA: the runtime's error cleared after a handled allocation
+# failure (no false "kernel launch failed" in the next run)
+commitHash="be68a3069656ff074defb2bd8f6332e7561c107b"
 
 # (MUSIC4GPU moved from jhputschke to glacier-hic in 2026-12; same branches and commits)
 git clone https://github.com/glacier-hic/MUSIC4GPU.git -b XSCAPE $folderName
