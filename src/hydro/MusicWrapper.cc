@@ -876,6 +876,28 @@ void MpiMusic::EvolveHydro() {
       }
     }
 #endif
+    // This run's evolution replaces the framework copy when it ends
+    // (PassHydroEvolutionHistoryToFramework below, which clears it first).
+    // clear_up_evolution_data() keeps the capacity, so the previous medium's
+    // buffer would stay resident while MUSIC builds its own store, and the two
+    // together are the job's memory peak (1.05 GB of 5.5 GB at 0-10% Au+Au
+    // with the slim copy).  Nothing reads the old medium during this run:
+    // give its memory back first.  Not with a pre-equilibrium history, whose
+    // frames are already in the buffer.
+    // XSCAPE_KEEP_HISTORY_BUFFER=1: keep it, as before (to compare).
+    if (!dump_hydro_only_ && flag_output_evo_to_memory == 1 &&
+        !has_source_terms && flag_preEq_output_evo_to_memory == 0) {
+      static const bool keep = [] {
+        const char *e = std::getenv("XSCAPE_KEEP_HISTORY_BUFFER");
+        return e != nullptr && e[0] == '1';
+      }();
+      if (!keep) {
+        // the cells only: an empty history keeps its grid, and get() returns
+        // the vacuum cell for it
+        std::vector<float>().swap(bulk_info.data_vector);
+        std::vector<FluidCellInfo>().swap(bulk_info.data);
+      }
+    }
     music_hydro_ptr->run_hydro();
     // The fluid starts at MUSIC's tau0 of this run (with 3dMCGlauber strings
     // set per event by the earliest string). Matter and LBT read it as their
@@ -1574,23 +1596,45 @@ void MpiMusic::PassSlimEvolutionHistoryToFramework(int number_of_cells) {
   // As in the full copy: free a smaller buffer before allocating a larger one.
   if (total > bulk_info.data_vector.capacity())
     std::vector<float>().swap(bulk_info.data_vector);
-  bulk_info.data_vector.resize(total);
-  float *const out = bulk_info.data_vector.data();
+  // In blocks from the front, and MUSIC's store gives the memory of a copied
+  // block back before the next: the store (32 bytes per cell) and the copy (24)
+  // together never hold more than the store alone, instead of both whole, which
+  // was the job's memory peak (-1.05 GB of 5.5 GB at 0-10% Au+Au).  The copy
+  // grows with the blocks for the same reason: resize() zero-fills, which
+  // would make the whole copy resident before its first cell is written.  The
+  // cells are the same, each at its index.
+  // XSCAPE_KEEP_HISTORY_BUFFER=1: one pass, nothing released early (to compare).
+  static const bool keep = [] {
+    const char *e = std::getenv("XSCAPE_KEEP_HISTORY_BUFFER");
+    return e != nullptr && e[0] == '1';
+  }();
+  bulk_info.data_vector.reserve(total);
+  if (keep)
+    bulk_info.data_vector.resize(total);
+  const int block = keep ? std::max(number_of_cells, 1) : (1 << 21);
+  for (int b0 = 0; b0 < number_of_cells; b0 += block) {
+    const int b1 = std::min(number_of_cells, b0 + block);
+    if (!keep)   // within the reserved capacity: no reallocation
+      bulk_info.data_vector.resize(width * static_cast<std::size_t>(b1));
+    float *const out = bulk_info.data_vector.data();
 #pragma omp parallel
-  {
-    fluidCell cell;
+    {
+      fluidCell cell;
 #pragma omp for schedule(static)
-    for (int i = 0; i < number_of_cells; i++) {
-      music_hydro_ptr->get_fluid_cell_with_index(i, &cell);
-      float *const rec = out + width * static_cast<std::size_t>(i);
-      // in the order of SlimDataInfo(): e, s, T, vx, vy, vz
-      rec[0] = cell.ed;
-      rec[1] = cell.sd;
-      rec[2] = cell.temperature;
-      rec[3] = cell.vx;
-      rec[4] = cell.vy;
-      rec[5] = cell.vz;
+      for (int i = b0; i < b1; i++) {
+        music_hydro_ptr->get_fluid_cell_with_index(i, &cell);
+        float *const rec = out + width * static_cast<std::size_t>(i);
+        // in the order of SlimDataInfo(): e, s, T, vx, vy, vz
+        rec[0] = cell.ed;
+        rec[1] = cell.sd;
+        rec[2] = cell.temperature;
+        rec[3] = cell.vx;
+        rec[4] = cell.vy;
+        rec[5] = cell.vz;
+      }
     }
+    if (!keep)
+      music_hydro_ptr->release_hydro_info_upto(static_cast<std::size_t>(b1));
   }
 }
 
