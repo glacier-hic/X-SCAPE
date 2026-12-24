@@ -21,6 +21,7 @@
 #include "FluidCellInfo.h"
 #include "LinearInterpolation.h"
 #include <cmath>
+#include <cstdlib>
 #include <stdexcept>
 #include <string>
 #include "JetScapeLogger.h"
@@ -90,40 +91,21 @@ EntryName ResolveEntryName(std::string input) {
  */
 int EvolutionHistory::CheckInRange(Jetscape::real tau, Jetscape::real x,
                                    Jetscape::real y, Jetscape::real eta) const {
+  // Only the status is used: the messages this function once built for a
+  // warning or an exception (four std::to_string per coordinate out of range)
+  // were never read, and a shower asks for many points outside the history
+  // (after the hydro has ended, beyond the grid): a quarter of the time of
+  // Matter's and LBT's medium lookups went into formatting them.
   int status = 1;
-  if (tau < tau_min || tau > TauMax()) {
-    std::string warn_message =
-        ("tau=" + std::to_string(tau) + " is not in range [" +
-         std::to_string(tau_min) + "," + std::to_string(TauMax()) + "]");
-    // throw InvalidSpaceTimeRange(warn_message);
-    // JSWARN << warn_message;
+  if (tau < tau_min || tau > TauMax())
     status = 0;
-  }
-  if (x < x_min || x > XMax()) {
-    std::string warn_message =
-        ("x=" + std::to_string(x) + " is not in range [" +
-         std::to_string(x_min) + "," + std::to_string(XMax()) + "]");
-    // throw InvalidSpaceTimeRange(warn_message);
-    // JSWARN << warn_message;
+  if (x < x_min || x > XMax())
     status = 0;
-  }
-  if (y < y_min || y > YMax()) {
-    std::string warn_message =
-        ("y=" + std::to_string(y) + " is not in range [" +
-         std::to_string(y_min) + "," + std::to_string(YMax()) + "]");
-    // throw InvalidSpaceTimeRange(warn_message);
-    // JSWARN << warn_message;
+  if (y < y_min || y > YMax())
     status = 0;
-  }
   if (!boost_invariant) {
-    if (eta < eta_min || eta > EtaMax()) {
-      std::string warn_message =
-          ("eta=" + std::to_string(eta) + " is not in range [" +
-           std::to_string(eta_min) + "," + std::to_string(EtaMax()) + "]");
-      // throw InvalidSpaceTimeRange(warn_message);
-      // JSWARN << warn_message;
+    if (eta < eta_min || eta > EtaMax())
       status = 0;
-    }
   }
   return (status);
 }
@@ -387,6 +369,25 @@ FluidCellInfo EvolutionHistory::GetAtTimeStep(int id_tau, Jetscape::real x,
 FluidCellInfo EvolutionHistory::get(Jetscape::real tau, Jetscape::real x,
                                     Jetscape::real y,
                                     Jetscape::real eta) const {
+  // A record store on a 3D grid (MUSIC's slim copy, the FNO routes): the same
+  // interpolation on the record's entries, without sixteen FluidCellInfo and
+  // the arithmetic on all their members.  The values are GetByCells()'s bit
+  // for bit (examples/unittests/evolution_fast_reads.cc).
+  // XSCAPE_HISTORY_GET=cells: every lookup through GetByCells() (to compare).
+  static const bool by_cells = [] {
+    const char *e = std::getenv("XSCAPE_HISTORY_GET");
+    return e != nullptr && std::string(e) == "cells";
+  }();
+  const int n = data_info.size();
+  if (!by_cells && n > 0 && data_ids.size() == data_info.size() &&
+      !boost_invariant && neta > 1)
+    return GetInterpolated(tau, x, y, eta);
+  return GetByCells(tau, x, y, eta);
+}
+
+FluidCellInfo EvolutionHistory::GetByCells(Jetscape::real tau,
+                                           Jetscape::real x, Jetscape::real y,
+                                           Jetscape::real eta) const {
   // An empty history keeps the grid of the last event that had one (only the
   // cells are cleared), so the range check alone would let the lookup run
   // into the empty storage.
@@ -451,6 +452,15 @@ void EvolutionHistory::ApplyMilneVelocity(Jetscape::real tau, Jetscape::real x,
   if (!(std::isfinite(t) && std::isfinite(u) && std::isfinite(v) &&
         std::isfinite(a)))
     return;
+  // cosh and sinh of the two eta_s the sixteen corners have (as CellIndex
+  // clamps them): once each instead of once per corner, the same values
+  double ch_c[2], sh_c[2];
+  for (int de = 0; de < 2; de++) {
+    const int ie = std::min(neta - 1, std::max(0, id_eta + de));
+    const double eta_c = EtaCoord(ie);
+    ch_c[de] = std::cosh(eta_c);
+    sh_c[de] = std::sinh(eta_c);
+  }
   double U[4] = {0., 0., 0., 0.};
   for (int k = 0; k < 2; k++) {
     const double wk = k ? a : 1. - a;
@@ -458,8 +468,6 @@ void EvolutionHistory::ApplyMilneVelocity(Jetscape::real tau, Jetscape::real x,
       const int dx = (c >> 2) & 1, dy = (c >> 1) & 1, de = c & 1;
       const double w = wk * (dx ? t : 1. - t) * (dy ? u : 1. - u) *
                        (de ? v : 1. - v);
-      // the corner's eta_s as CellIndex clamps it
-      const int ie = std::min(neta - 1, std::max(0, id_eta + de));
       double vx, vy, vz;
       if (records) {
         const std::size_t first =
@@ -481,8 +489,7 @@ void EvolutionHistory::ApplyMilneVelocity(Jetscape::real tau, Jetscape::real x,
       if (!std::isfinite(v2) || v2 >= 1.)
         return;
       const double gamma = 1. / std::sqrt(1. - v2);
-      const double eta_c = EtaCoord(ie);
-      const double ch = std::cosh(eta_c), sh = std::sinh(eta_c);
+      const double ch = ch_c[de], sh = sh_c[de];
       U[0] += w * gamma * (ch - vz * sh);
       U[1] += w * gamma * vx;
       U[2] += w * gamma * vy;
@@ -533,7 +540,7 @@ FluidCellInfo EvolutionHistory::GetInterpolated(Jetscape::real tau,
   const int n = data_info.size();
   if (n == 0 || n > kMaxEntries || data_ids.size() != data_info.size() ||
       boost_invariant || neta <= 1)
-    return get(tau, x, y, eta);
+    return GetByCells(tau, x, y, eta);
   if (get_data_size() == 0 || CheckInRange(tau, x, y, eta) == 0)
     return FluidCellInfo();
 
@@ -548,7 +555,7 @@ FluidCellInfo EvolutionHistory::GetInterpolated(Jetscape::real tau,
   const real u = (y - y0) / (y1 - y0);
   const real v = (eta - eta0) / (eta1 - eta0);
   if (!(std::isfinite(u) && std::isfinite(t) && std::isfinite(v)))
-    return get(tau, x, y, eta);
+    return GetByCells(tau, x, y, eta);
   const real w[8] = {(1 - t) * (1 - u) * (1 - v), (1 - t) * (1 - u) * v,
                      (1 - t) * u * (1 - v),       (1 - t) * u * v,
                      t * (1 - u) * (1 - v),       t * (1 - u) * v,
@@ -566,7 +573,7 @@ FluidCellInfo EvolutionHistory::GetInterpolated(Jetscape::real tau,
                                              id_y + ((c >> 1) & 1),
                                              id_eta + (c & 1))) * n;
       if (first + n > data_vector.size())
-        return get(tau, x, y, eta);
+        return GetByCells(tau, x, y, eta);
       rec[c] = data_vector.data() + first;
     }
     for (int i = 0; i < n; i++) {

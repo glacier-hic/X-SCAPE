@@ -15,8 +15,9 @@
  ******************************************************************************/
 
 // EvolutionHistory::GetCellTemperature and GetInterpolated, which the
-// SurfaceFinder uses, must return exactly what GetFluidCell and get() return:
-// the same bits, field by field.
+// SurfaceFinder uses, and get(), which takes GetInterpolated's record path on
+// a record store, must return exactly what GetFluidCell and GetByCells() (the
+// interpolation of whole cells) return: the same bits, field by field.
 
 #include <cstring>
 #include <random>
@@ -75,6 +76,15 @@ void ExpectSameCell(const FluidCellInfo &a, const FluidCellInfo &b) {
           << "pi[" << i << "][" << j << "]";
 }
 
+void ExpectSameAsCells(const EvolutionHistory &hist, real tau, real x, real y,
+                       real eta) {
+  const auto ref = hist.GetByCells(tau, x, y, eta);
+  ExpectSameCell(hist.GetInterpolated(tau, x, y, eta), ref);
+  if (::testing::Test::HasFatalFailure())
+    return;
+  ExpectSameCell(hist.get(tau, x, y, eta), ref);
+}
+
 void CheckInterpolation(const EvolutionHistory &hist, unsigned seed) {
   std::mt19937 rng(seed);
   std::uniform_real_distribution<float> ut(hist.tau_min, hist.TauMax());
@@ -83,8 +93,7 @@ void CheckInterpolation(const EvolutionHistory &hist, unsigned seed) {
   std::uniform_real_distribution<float> ue(hist.eta_min, hist.EtaMax());
   for (int n = 0; n < 200000; n++) {
     real tau = ut(rng), x = ux(rng), y = uy(rng), eta = ue(rng);
-    ExpectSameCell(hist.GetInterpolated(tau, x, y, eta),
-                   hist.get(tau, x, y, eta));
+    ExpectSameAsCells(hist, tau, x, y, eta);
     if (::testing::Test::HasFatalFailure())
       return;
   }
@@ -97,15 +106,23 @@ void CheckInterpolation(const EvolutionHistory &hist, unsigned seed) {
           real x = hist.XCoord(i) + off * hist.dx;
           real y = hist.YCoord(i) + off * hist.dy;
           real eta = hist.EtaCoord(l) + off * hist.deta;
-          ExpectSameCell(hist.GetInterpolated(tau, x, y, eta),
-                         hist.get(tau, x, y, eta));
+          ExpectSameAsCells(hist, tau, x, y, eta);
           if (::testing::Test::HasFatalFailure())
             return;
         }
-  ExpectSameCell(hist.GetInterpolated(hist.TauMax(), hist.XMax(), hist.YMax(),
-                                      hist.EtaMax()),
-                 hist.get(hist.TauMax(), hist.XMax(), hist.YMax(),
-                          hist.EtaMax()));
+  ExpectSameAsCells(hist, hist.TauMax(), hist.XMax(), hist.YMax(),
+                    hist.EtaMax());
+  // outside the history on each side: the zero cell from all three
+  for (real d : {-1.f, 1.f}) {
+    ExpectSameAsCells(hist, d < 0 ? hist.tau_min - 0.3f : hist.TauMax() + 0.3f,
+                      0.1f, 0.2f, 0.3f);
+    ExpectSameAsCells(hist, hist.TauCoord(1), hist.XMax() * 1.5f * d, 0.2f,
+                      0.3f);
+    ExpectSameAsCells(hist, hist.TauCoord(1), 0.1f, hist.YMax() * 1.5f * d,
+                      0.3f);
+    ExpectSameAsCells(hist, hist.TauCoord(1), 0.1f, 0.2f,
+                      hist.EtaMax() * 1.5f * d);
+  }
 }
 
 }  // namespace
