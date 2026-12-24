@@ -438,6 +438,16 @@ class FluidDynamics : public JetScapeModuleBase {
   }
 
   /**
+   * @brief The surface cells in place, for callers that only read them
+   * (getSurfaceCellVector copies the vector: ~160 MB for a central 3D
+   * surface). Valid until the next ClearTask or run of the hydro.
+   */
+#define FLUIDDYNAMICS_HAS_SURFACE_CELLS 1
+  const std::vector<SurfaceCellInfo> &SurfaceCells() const {
+    return surfaceCellVector_;
+  }
+
+  /**
    * @brief Clears the surface cell vector.
    *
    * This function clears the contents of the `surfaceCellVector_`, effectively

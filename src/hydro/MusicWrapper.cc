@@ -27,6 +27,7 @@
 #include <regex>
 
 #include "JetScapeLogger.h"
+#include "StageTimer.h"
 #include "MusicWrapper.h"
 #include "CausalLiquefier.h"
 #include "surfaceCell.h"
@@ -1460,18 +1461,24 @@ void MpiMusic::LogEnergyLossStartTime() {
 }
 
 void MpiMusic::PassHydroSurfaceToFramework() {
+  const StageTimer stage_timer("surface: MUSIC -> framework");
   JSINFO << "Passing hydro surface cells to JETSCAPE ... ";
   auto number_of_cells = music_hydro_ptr->get_number_of_surface_cells();
   JSINFO << "Total number of MUSIC surface cells: " << number_of_cells;
-  SurfaceCell surfaceCell_i;
+  // every cell written in its place, on the job's threads: no local cell
+  // copied into the vector one at a time (StoreSurfaceCell)
+  const size_t first = surfaceCellVector_.size();
+  surfaceCellVector_.resize(first + number_of_cells);
+  SurfaceCellInfo *cells = surfaceCellVector_.data() + first;
+#pragma omp parallel for schedule(static)
   for (long i = 0; i < number_of_cells; i++) {
-    SurfaceCellInfo surface_cell_info;
+    SurfaceCell surfaceCell_i;
     music_hydro_ptr->get_surface_cell_with_index(i, surfaceCell_i);
+    SurfaceCellInfo &surface_cell_info = cells[i];
     surface_cell_info.tau = surfaceCell_i.xmu[0];
     surface_cell_info.x = surfaceCell_i.xmu[1];
     surface_cell_info.y = surfaceCell_i.xmu[2];
     surface_cell_info.eta = surfaceCell_i.xmu[3];
-    double u[4];
     for (int j = 0; j < 4; j++) {
       surface_cell_info.d3sigma_mu[j] = surfaceCell_i.d3sigma_mu[j];
       surface_cell_info.umu[j] = surfaceCell_i.umu[j];
@@ -1489,7 +1496,6 @@ void MpiMusic::PassHydroSurfaceToFramework() {
       surface_cell_info.pi[j] = surfaceCell_i.shear_pi[j];
     }
     surface_cell_info.bulk_Pi = surfaceCell_i.bulk_Pi;
-    StoreSurfaceCell(surface_cell_info);
   }
   music_hydro_ptr->clear_surface_cell_vector();
 }

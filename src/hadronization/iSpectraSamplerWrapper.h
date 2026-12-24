@@ -20,6 +20,7 @@
 #ifndef ISPECTRASAMPLERWRAPPER_H
 #define ISPECTRASAMPLERWRAPPER_H
 
+#include <functional>
 #include <memory>
 
 #include "SoftParticlization.h"
@@ -60,6 +61,8 @@ class iSpectraSamplerWrapper : public SoftParticlization {
   int getSurfCellVector(bool from_evolution = false);
   // the cells into iSS (FO_surf); returns their number
   int PassSurfaceToISS(const std::vector<SurfaceCellInfo> &surfVec);
+  // the same for rows of kSurfaceCellRowLength floats (SurfaceCellToRow)
+  int PassRowsToISS(const float *rows, long n_cells);
   // <iSS_working_path>/music_input -> MUSIC's input file, unless it exists
   void LinkMusicInput();
   void PassHadronListToJetscape();
@@ -78,6 +81,13 @@ class iSpectraSamplerWrapper : public SoftParticlization {
   // the hadrons in compact form (SoftParticlization::SampleCells)
   bool SampleCells(const std::vector<SurfaceCellInfo> &cells, long seed,
                    int n_samples) override;
+  // the same for cells given as rows, without a SurfaceCellInfo copy of them
+  bool SampleCellRows(const float *rows, long n_cells, long seed,
+                      int n_samples) override;
+  // SampleCells' steps around pass_surface, which hands the cells to iSS and
+  // returns their number
+  bool SampleSurface(const std::function<int()> &pass_surface, long seed,
+                     int n_samples);
 };
 
 #endif  // ISPECTRASAMPLERWRAPPER_H

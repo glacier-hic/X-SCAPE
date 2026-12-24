@@ -18,8 +18,11 @@
 // -----------------------------------------
 
 #include "JetScapeLogger.h"
+#include "StageTimer.h"
 #include "iSpectraSamplerWrapper.h"
 
+#include <cstdlib>
+#include <functional>
 #include <memory>
 #include <string>
 #include <fstream>
@@ -176,49 +179,75 @@ int iSpectraSamplerWrapper::getSurfCellVector(bool from_evolution) {
   return PassSurfaceToISS(surfVec);
 }
 
+namespace {
+
+// a cell's fields into iSS's cell (which iSS reset before)
+inline void SurfaceCellToISS(const SurfaceCellInfo &surf_i,
+                             FO_surf &iSS_surf_cell) {
+  iSS_surf_cell.tau = surf_i.tau;
+  iSS_surf_cell.xpt = surf_i.x;
+  iSS_surf_cell.ypt = surf_i.y;
+  iSS_surf_cell.eta = surf_i.eta;
+  iSS_surf_cell.da0 = surf_i.d3sigma_mu[0];
+  iSS_surf_cell.da1 = surf_i.d3sigma_mu[1];
+  iSS_surf_cell.da2 = surf_i.d3sigma_mu[2];
+  iSS_surf_cell.da3 = surf_i.d3sigma_mu[3];
+  iSS_surf_cell.u0 = surf_i.umu[0];
+  iSS_surf_cell.u1 = surf_i.umu[1];
+  iSS_surf_cell.u2 = surf_i.umu[2];
+  iSS_surf_cell.u3 = surf_i.umu[3];
+  iSS_surf_cell.Edec = surf_i.energy_density;
+  iSS_surf_cell.Tdec = surf_i.temperature;
+  iSS_surf_cell.Pdec = surf_i.pressure;
+  iSS_surf_cell.Bn = surf_i.baryon_density;
+  iSS_surf_cell.Qn = surf_i.electric_charge_density;
+  iSS_surf_cell.Sn = surf_i.strangeness_density;
+  iSS_surf_cell.muB = surf_i.mu_B;
+  iSS_surf_cell.muQ = surf_i.mu_Q;
+  iSS_surf_cell.muS = surf_i.mu_S;
+  iSS_surf_cell.pi00 = surf_i.pi[0];
+  iSS_surf_cell.pi01 = surf_i.pi[1];
+  iSS_surf_cell.pi02 = surf_i.pi[2];
+  iSS_surf_cell.pi03 = surf_i.pi[3];
+  iSS_surf_cell.pi11 = surf_i.pi[4];
+  iSS_surf_cell.pi12 = surf_i.pi[5];
+  iSS_surf_cell.pi13 = surf_i.pi[6];
+  iSS_surf_cell.pi22 = surf_i.pi[7];
+  iSS_surf_cell.pi23 = surf_i.pi[8];
+  iSS_surf_cell.pi33 = surf_i.pi[9];
+  iSS_surf_cell.bulkPi = surf_i.bulk_Pi;
+}
+
+}  // namespace
+
+// iSS asks for the cells one by one (getSurfaceCellsFromSource) and takes
+// each through its steps at once, so no FO_surf array of the whole surface is
+// built here (224 bytes per cell, ~250 MB for a central 3D surface).
 int iSpectraSamplerWrapper::PassSurfaceToISS(
     const std::vector<SurfaceCellInfo> &surfVec) {
-  std::vector<FO_surf> FOsurf_array;
+  const StageTimer stage_timer("surface: cells -> iSS");
   int nCells = surfVec.size();
   JSINFO << "surface cell size: " << nCells;
-  FOsurf_array.reserve(nCells);
-  for (const auto &surf_i : surfVec) {
-    FO_surf iSS_surf_cell;
-    iSS_surf_cell.tau = surf_i.tau;
-    iSS_surf_cell.xpt = surf_i.x;
-    iSS_surf_cell.ypt = surf_i.y;
-    iSS_surf_cell.eta = surf_i.eta;
-    iSS_surf_cell.da0 = surf_i.d3sigma_mu[0];
-    iSS_surf_cell.da1 = surf_i.d3sigma_mu[1];
-    iSS_surf_cell.da2 = surf_i.d3sigma_mu[2];
-    iSS_surf_cell.da3 = surf_i.d3sigma_mu[3];
-    iSS_surf_cell.u0 = surf_i.umu[0];
-    iSS_surf_cell.u1 = surf_i.umu[1];
-    iSS_surf_cell.u2 = surf_i.umu[2];
-    iSS_surf_cell.u3 = surf_i.umu[3];
-    iSS_surf_cell.Edec = surf_i.energy_density;
-    iSS_surf_cell.Tdec = surf_i.temperature;
-    iSS_surf_cell.Pdec = surf_i.pressure;
-    iSS_surf_cell.Bn = surf_i.baryon_density;
-    iSS_surf_cell.Qn = surf_i.electric_charge_density;
-    iSS_surf_cell.Sn = surf_i.strangeness_density;
-    iSS_surf_cell.muB = surf_i.mu_B;
-    iSS_surf_cell.muQ = surf_i.mu_Q;
-    iSS_surf_cell.muS = surf_i.mu_S;
-    iSS_surf_cell.pi00 = surf_i.pi[0];
-    iSS_surf_cell.pi01 = surf_i.pi[1];
-    iSS_surf_cell.pi02 = surf_i.pi[2];
-    iSS_surf_cell.pi03 = surf_i.pi[3];
-    iSS_surf_cell.pi11 = surf_i.pi[4];
-    iSS_surf_cell.pi12 = surf_i.pi[5];
-    iSS_surf_cell.pi13 = surf_i.pi[6];
-    iSS_surf_cell.pi22 = surf_i.pi[7];
-    iSS_surf_cell.pi23 = surf_i.pi[8];
-    iSS_surf_cell.pi33 = surf_i.pi[9];
-    iSS_surf_cell.bulkPi = surf_i.bulk_Pi;
-    FOsurf_array.push_back(iSS_surf_cell);
-  }
-  iSpectraSampler_ptr_->getSurfaceCellFromJETSCAPE(FOsurf_array);
+  const SurfaceCellInfo *cells = surfVec.data();
+  iSpectraSampler_ptr_->getSurfaceCellsFromSource(
+      nCells, [cells](long i, FO_surf &iSS_surf_cell) {
+        SurfaceCellToISS(cells[i], iSS_surf_cell);
+      });
+  return (nCells);
+}
+
+// the same from rows (SurfaceCellToRow): each row through SurfaceCellFromRow
+// and on as above, so a table's surface is sampled as its cells would be
+int iSpectraSamplerWrapper::PassRowsToISS(const float *rows, long n_cells) {
+  const StageTimer stage_timer("surface: rows -> iSS");
+  int nCells = n_cells;
+  JSINFO << "surface cell size: " << nCells;
+  iSpectraSampler_ptr_->getSurfaceCellsFromSource(
+      nCells, [rows](long i, FO_surf &iSS_surf_cell) {
+        SurfaceCellInfo surf_i;
+        SurfaceCellFromRow(rows + i * kSurfaceCellRowLength, surf_i);
+        SurfaceCellToISS(surf_i, iSS_surf_cell);
+      });
   return (nCells);
 }
 
@@ -345,6 +374,23 @@ void iSpectraSamplerWrapper::ExecuteTask() {
 
 bool iSpectraSamplerWrapper::SampleCells(
     const std::vector<SurfaceCellInfo> &cells, long seed, int n_samples) {
+  return SampleSurface([&]() { return PassSurfaceToISS(cells); }, seed,
+                       n_samples);
+}
+
+bool iSpectraSamplerWrapper::SampleCellRows(const float *rows, long n_cells,
+                                            long seed, int n_samples) {
+  // XSCAPE_SAMPLE_CELL_ROWS=0: the rows copied into cells first (the default
+  // of SoftParticlization), as before this module read rows
+  const char *env = std::getenv("XSCAPE_SAMPLE_CELL_ROWS");
+  if (env != nullptr && env[0] == '0')
+    return SoftParticlization::SampleCellRows(rows, n_cells, seed, n_samples);
+  return SampleSurface([&]() { return PassRowsToISS(rows, n_cells); }, seed,
+                       n_samples);
+}
+
+bool iSpectraSamplerWrapper::SampleSurface(
+    const std::function<int()> &pass_surface, long seed, int n_samples) {
   if (!iSpectraSampler_ptr_ || n_samples < 1)
     return false;
   // the state ClearTask leaves after a framework event
@@ -355,15 +401,20 @@ bool iSpectraSamplerWrapper::SampleCells(
   LinkMusicInput();
   SetNumberOfSamples(n_samples);
   // the same order as ExecuteTask: the cells, then the seed
-  const int nCells = PassSurfaceToISS(cells);
+  const int nCells = pass_surface();
   SetNextRandomSeed(seed);
   iSpectraSampler_ptr_->set_random_seed(NextRandomSeed());
   if (nCells > 0) {
-    int status = iSpectraSampler_ptr_->generate_samples();
+    int status;
+    {
+      const StageTimer stage_timer("iSS: generate_samples");
+      status = iSpectraSampler_ptr_->generate_samples();
+    }
     if (status != 0) {
       JSWARN << "Some errors happened in generating particle samples";
       exit(-1);
     }
+    const StageTimer stage_timer("iSS: hadrons -> arrays");
     PassHadronArraysToJetscape();
   } else {
     has_compact_hadrons_ = true;  // no cells: no samples

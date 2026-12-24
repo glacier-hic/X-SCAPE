@@ -231,6 +231,68 @@ class SurfaceCellInfo {
 };
 
 /**
+ * @brief A surface cell as a row of floats, for callers that hold a surface
+ * as a table (PyJetscape's surface_to_numpy and soft_sample_cells, the
+ * particlize files): the fields a particlization module reads, in the order
+ *
+ *   tau x y eta | d3sigma_mu[0..3] | umu[0..3] | energy_density temperature
+ *   pressure | baryon_density electric_charge_density strangeness_density |
+ *   mu_B mu_Q mu_S | pi[0..9] | bulk_Pi
+ *
+ * SurfaceCellInfo is Jetscape::real = float, so a row is lossless.
+ */
+#define SURFACECELLINFO_HAS_ROWS 1
+constexpr int kSurfaceCellRowLength = 32;
+
+/** @brief Write the cell's row (kSurfaceCellRowLength floats). */
+inline void SurfaceCellToRow(const SurfaceCellInfo &c, float *r) {
+  r[0] = c.tau;
+  r[1] = c.x;
+  r[2] = c.y;
+  r[3] = c.eta;
+  for (int j = 0; j < 4; ++j)
+    r[4 + j] = c.d3sigma_mu[j];
+  for (int j = 0; j < 4; ++j)
+    r[8 + j] = c.umu[j];
+  r[12] = c.energy_density;
+  r[13] = c.temperature;
+  r[14] = c.pressure;
+  r[15] = c.baryon_density;
+  r[16] = c.electric_charge_density;
+  r[17] = c.strangeness_density;
+  r[18] = c.mu_B;
+  r[19] = c.mu_Q;
+  r[20] = c.mu_S;
+  for (int j = 0; j < 10; ++j)
+    r[21 + j] = c.pi[j];
+  r[31] = c.bulk_Pi;
+}
+
+/** @brief Set the row's fields in the cell; its other fields are untouched. */
+inline void SurfaceCellFromRow(const float *r, SurfaceCellInfo &c) {
+  c.tau = r[0];
+  c.x = r[1];
+  c.y = r[2];
+  c.eta = r[3];
+  for (int j = 0; j < 4; ++j)
+    c.d3sigma_mu[j] = r[4 + j];
+  for (int j = 0; j < 4; ++j)
+    c.umu[j] = r[8 + j];
+  c.energy_density = r[12];
+  c.temperature = r[13];
+  c.pressure = r[14];
+  c.baryon_density = r[15];
+  c.electric_charge_density = r[16];
+  c.strangeness_density = r[17];
+  c.mu_B = r[18];
+  c.mu_Q = r[19];
+  c.mu_S = r[20];
+  for (int j = 0; j < 10; ++j)
+    c.pi[j] = r[21 + j];
+  c.bulk_Pi = r[31];
+}
+
+/**
  * @brief Parameters for building a constant-temperature surface from a
  * stored evolution (FluidDynamics::FindSurfaceFromEvolution). Non-positive
  * lattice spacings keep SurfaceFinder's defaults (0.1, 0.2, 0.2).

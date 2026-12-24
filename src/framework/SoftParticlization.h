@@ -28,6 +28,7 @@
 #define SOFTPARTICLIZATION_HAS_PRIMARIES 1
 #define ISS_DECAYS_SMASH_LIST 1
 #define SOFTPARTICLIZATION_HAS_SAMPLE_CELLS 1
+#define SOFTPARTICLIZATION_HAS_SAMPLE_CELL_ROWS 1
 
 #include <vector>
 
@@ -210,6 +211,21 @@ class SoftParticlization : public JetScapeModuleBase {
   virtual bool SampleCells(const std::vector<SurfaceCellInfo> &cells, long seed,
                            int n_samples) {
     return false;
+  }
+
+  /**
+   * @brief SampleCells for a surface held as a table: n_cells rows of
+   * kSurfaceCellRowLength floats (SurfaceCellToRow's order). A module that
+   * reads the rows itself overrides this and saves the SurfaceCellInfo copy
+   * of the surface; this default makes that copy and calls SampleCells. The
+   * cells' fields outside the row are zero.
+   */
+  virtual bool SampleCellRows(const float *rows, long n_cells, long seed,
+                              int n_samples) {
+    std::vector<SurfaceCellInfo> cells(static_cast<size_t>(n_cells));
+    for (long i = 0; i < n_cells; ++i)
+      SurfaceCellFromRow(rows + i * kSurfaceCellRowLength, cells[i]);
+    return SampleCells(cells, seed, n_samples);
   }
 
   /**
