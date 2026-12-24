@@ -454,6 +454,17 @@ class LiquefierBase {
   }
 
   /**
+   * @brief Whether drop_i's smearing_kernel() can be non-zero at the query
+   * time tau.  Must never return false for a droplet that deposits there; the
+   * default keeps every droplet.  get_source_on_grid() leaves out the droplets
+   * this rules out: their kernel is exactly zero in every cell, so no sum
+   * changes (CausalLiquefier: its deposit window, the kernel's own test).
+   */
+  virtual bool deposits_at(Jetscape::real tau, const Droplet &drop_i) const {
+    return true;
+  }
+
+  /**
    * @brief Get number of droplet conversions performed.
    * @return Droplet statistic count
    */

@@ -403,6 +403,16 @@ bool CausalLiquefier::droplet_may_contribute(const Droplet &drop_i,
   return tau_deposit >= tau_lo - margin && tau_deposit <= tau_hi + margin;
 }
 
+// The window test of smearing_kernel(): tau reaches deposit_window() as the
+// query's float, the droplet's time as a double plus tau_delay, as there.
+bool CausalLiquefier::deposits_at(Jetscape::real tau,
+                                  const Droplet &drop_i) const {
+  double win_lo, win_hi;
+  deposit_window(tau, win_lo, win_hi);
+  const double tau_drop = drop_i.get_xmu()[0];
+  return win_lo <= tau_drop + tau_delay && win_hi > tau_drop + tau_delay;
+}
+
 // The step schedule.  A step ending at tau is the late one when tau lies
 // after the switch; a step starting at tau when tau lies at or after it.
 double CausalLiquefier::step_before(double tau) const {
