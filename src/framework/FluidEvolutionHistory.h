@@ -583,6 +583,15 @@ class EvolutionHistory {
                     Jetscape::real etas) const;
 
   /**
+   * @brief get() through sixteen FluidCellInfo (TrilinearInt and LinearInt on
+   * whole cells): the reference get() and GetInterpolated() reproduce bit for
+   * bit, and what they use where the history is not a record store on a 3D
+   * grid (a FluidCellInfo store, a boost-invariant grid).
+   */
+  FluidCellInfo GetByCells(Jetscape::real tau, Jetscape::real x,
+                           Jetscape::real y, Jetscape::real etas) const;
+
+  /**
    * @brief Computes the fluid cell information at a given spacetime point.
    *
    * This function calculates the fluid cell information for a given time,

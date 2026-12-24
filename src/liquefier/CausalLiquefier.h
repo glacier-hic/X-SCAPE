@@ -84,6 +84,11 @@ class CausalLiquefier : public Jetscape::LiquefierBase {
   bool droplet_may_contribute(const Droplet &drop_i, double tau_lo,
                               double tau_hi) const override;
 
+  // The kernel is non-zero only at a query time whose deposit window holds
+  // tau_d + tau_delay: the test of smearing_kernel() and
+  // smearing_kernel_weighted(), with their arithmetic.
+  bool deposits_at(Jetscape::real tau, const Droplet &drop_i) const override;
+
   // The source is (n . kernel) x p^mu, deposited in the one step containing
   // tau_d + tau_delay: LiquefierBase can normalize it on the hydro grid.
   bool normalizable_on_grid() const override { return true; }

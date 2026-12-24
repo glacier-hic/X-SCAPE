@@ -18,7 +18,9 @@
 #include <math.h>
 #include <algorithm>
 #include <cmath>
+#include <chrono>
 #include <cstdio>
+#include <cstdlib>
 
 namespace Jetscape {
 
@@ -384,6 +386,45 @@ void LiquefierBase::reset_normalization() {
   flux_max_ = 0.;
 }
 
+// XSCAPE_JET_SOURCE_STATS=1: what get_source_on_grid() did, per process.
+namespace {
+struct GridSourceStats {
+  bool on = false;
+  long calls = 0, calls_with_work = 0;
+  long droplets_listed = 0, droplets_evaluated = 0;
+  long cells_out = 0;
+  double seconds = 0.0;
+  GridSourceStats() {
+    const char *e = std::getenv("XSCAPE_JET_SOURCE_STATS");
+    on = e != nullptr && e[0] == '1';
+  }
+  ~GridSourceStats() {
+    if (on)
+      fprintf(stderr,
+              "[XSCAPE-JET-SOURCE] get_source_on_grid: %ld calls, %ld with a "
+              "droplet or point to deposit; droplets listed %ld, evaluated "
+              "%ld; cells with a source %ld; %.3f s\n",
+              calls, calls_with_work, droplets_listed, droplets_evaluated,
+              cells_out, seconds);
+  }
+};
+GridSourceStats &grid_source_stats() {
+  static GridSourceStats s;
+  return s;
+}
+struct GridSourceTimer {
+  GridSourceStats &s;
+  std::chrono::steady_clock::time_point t0;
+  explicit GridSourceTimer(GridSourceStats &stats)
+      : s(stats), t0(std::chrono::steady_clock::now()) {}
+  ~GridSourceTimer() {
+    s.seconds += std::chrono::duration<double>(
+                     std::chrono::steady_clock::now() - t0)
+                     .count();
+  }
+};
+}  // namespace
+
 // get_source() for a whole grid.  A droplet can only be non-zero at a cell
 // that in_light_cone() accepts, i.e. within the transverse radius R,
 //   R^2 = tau^2 + tau_d^2 - 2 tau tau_d cosh(eta - eta_d),
@@ -411,6 +452,16 @@ void LiquefierBase::get_source_on_grid(Jetscape::real tau,
   const int neta = static_cast<int>(eta.size());
   if (nx == 0 || ny == 0 || neta == 0)
     return;
+  // XSCAPE_JET_SOURCE_SKIP=0: every listed droplet in every cell of its light
+  // cone, as before (to compare).  XSCAPE_JET_SOURCE_STATS=1: the counts and
+  // the time of this function, printed when the process ends.
+  static const bool skip_idle = [] {
+    const char *e = std::getenv("XSCAPE_JET_SOURCE_SKIP");
+    return !(e != nullptr && e[0] == '0');
+  }();
+  GridSourceStats &stats = grid_source_stats();
+  const GridSourceTimer timer(stats);
+  stats.calls++;
 
   // the droplets get_source() visits at this time, in its order
   const bool pruned = (tau >= active_tau_lo_ && tau <= active_tau_hi_);
@@ -431,6 +482,13 @@ void LiquefierBase::get_source_on_grid(Jetscape::real tau,
         continue;
       norm *= w;
     }
+    stats.droplets_listed++;
+    // A droplet deposits at one query time only; at the others of the pruned
+    // window (three steps wide) its kernel is zero in every cell, which the
+    // loop below found out cell by cell.
+    if (skip_idle && !deposits_at(tau, dropletlist[idx]))
+      continue;
+    stats.droplets_evaluated++;
     drops.push_back(idx);
     drop_norm.push_back(norm);
   }
@@ -451,6 +509,7 @@ void LiquefierBase::get_source_on_grid(Jetscape::real tau,
   }
   if (drops.empty() && points.empty())
     return;
+  stats.calls_with_work++;
 
   // Padding of the boxes: the cell coordinates reach the tests as floats.
   const double span = std::max({std::abs(x.front()), std::abs(x.back()),
@@ -589,6 +648,7 @@ void LiquefierBase::get_source_on_grid(Jetscape::real tau,
     cells.insert(cells.end(), slice_cells[ie].begin(), slice_cells[ie].end());
     jmu.insert(jmu.end(), slice_jmu[ie].begin(), slice_jmu[ie].end());
   }
+  stats.cells_out += static_cast<long>(cells.size() / 3);
 }
 
 void LiquefierBase::set_hydro_grid(const HydroGrid &grid) {
