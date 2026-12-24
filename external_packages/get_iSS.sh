@@ -30,7 +30,7 @@
 # species at a time, the cell blocks by counting, the states numbered on the threads: the
 # same hadrons, 26-32 % less time per surface)
 folderName="iSS"
-commitHash="6e08f3f3a72df011247114ada168b6de96827f40"
+commitHash="87c918996fa905c292a1c56a24eafc6de69cdba0"
 
 git clone https://github.com/glacier-hic/iSS -b glacier iSS
 cd $folderName

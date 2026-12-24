@@ -94,7 +94,7 @@ folderName="music4gpu"
 # nothing run without a source, sinh/cosh of eta_s from a table when stored cells
 # are read, MUSIC::release_hydro_info_upto (which MusicWrapper's slim framework
 # copy calls), and MUSIC_CUDA_SYNC=poll (opt-in)
-commitHash="5e934b7d34c180e314a7611a85c7df5de70dec13"
+commitHash="973ea93c8e0eca181da6c1332880bb1b9223fb33"
 
 # (MUSIC4GPU moved from jhputschke to glacier-hic in 2026-12; same branches and commits)
 git clone https://github.com/glacier-hic/MUSIC4GPU.git -b XSCAPE $folderName
