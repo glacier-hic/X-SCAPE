@@ -89,7 +89,12 @@ folderName="music4gpu"
 # (MUSIC4GPU #37) the freeze-out surface vector's storage kept between runs
 # (MUSIC4GPU #38) CUDA: the runtime's error cleared after a handled allocation
 # failure (no false "kernel launch failed" in the next run)
-commitHash="be68a3069656ff074defb2bd8f6332e7561c107b"
+# (MUSIC4GPU #39) the host side of a job with many runs, bit-identical: the GPU
+# grid's buffers kept between runs (CUDA), a substep whose source fill wrote
+# nothing run without a source, sinh/cosh of eta_s from a table when stored cells
+# are read, MUSIC::release_hydro_info_upto (which MusicWrapper's slim framework
+# copy calls), and MUSIC_CUDA_SYNC=poll (opt-in)
+commitHash="5e934b7d34c180e314a7611a85c7df5de70dec13"
 
 # (MUSIC4GPU moved from jhputschke to glacier-hic in 2026-12; same branches and commits)
 git clone https://github.com/glacier-hic/MUSIC4GPU.git -b XSCAPE $folderName

@@ -26,9 +26,11 @@
 # glacier's lock: + glacier-hic/iSS #1, SMASH-list decays with daughter masses that fit
 # as floats instead of exit(1), with its unit test; + glacier-hic/iSS #2, the yields by
 # thermodynamic state and the sampling tables built with them: the same hadrons, 40-60 %
-# less time per surface)
+# less time per surface; + glacier-hic/iSS #3, correlated sampling: the block yields two
+# species at a time, the cell blocks by counting, the states numbered on the threads: the
+# same hadrons, 26-32 % less time per surface)
 folderName="iSS"
-commitHash="e0ea702d5577498a86855008cddad74670024f65"
+commitHash="6e08f3f3a72df011247114ada168b6de96827f40"
 
 git clone https://github.com/glacier-hic/iSS -b glacier iSS
 cd $folderName
