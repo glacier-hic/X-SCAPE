@@ -28,9 +28,11 @@
 # thermodynamic state and the sampling tables built with them: the same hadrons, 40-60 %
 # less time per surface; + glacier-hic/iSS #3, correlated sampling: the block yields two
 # species at a time, the cell blocks by counting, the states numbered on the threads: the
-# same hadrons, 26-32 % less time per surface)
+# same hadrons, 26-32 % less time per surface; + glacier-hic/iSS #4, the boosts of cells and
+# decay products in double precision: no NaN hadrons and no unphysical energies far
+# forward in Pb+Pb, |eta| < 5 unchanged)
 folderName="iSS"
-commitHash="87c918996fa905c292a1c56a24eafc6de69cdba0"
+commitHash="15f2f88e0f0892a5165a04d94c06fcae06e5d996"
 
 git clone https://github.com/glacier-hic/iSS -b glacier iSS
 cd $folderName
